@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PlanResponse } from '../api/client'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import BuildingPanel from './BuildingPanel'
@@ -111,31 +111,26 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
   }, [state, isPlaying])
 
   const select = useCallback((id: string | null) => setSelectedId(id), [])
-  const close = useCallback(() => {
-    setSelectedId((id) => {
-      if (id && document.activeElement?.closest('.campus-panel')) listRefs.current.get(id)?.focus()
-      return null
-    })
-  }, [])
-
-  useEffect(() => {
+  // Focus moves back to the building's list button when the panel is dismissed from inside it (or by Escape).
+  const dismiss = useCallback((restoreFocus: boolean) => {
     if (!selectedId) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      const button = listRefs.current.get(selectedId)
-      setSelectedId(null)
-      button?.focus()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    const button = listRefs.current.get(selectedId)
+    setSelectedId(null)
+    if (restoreFocus) button?.focus()
   }, [selectedId])
+  const close = useCallback(() => dismiss(Boolean(document.activeElement?.closest('.campus-panel'))), [dismiss])
+
+  // Escape is handled on the campus view only, so it never fires while typing elsewhere (e.g. the chat box).
+  const onViewKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Escape' && selectedId && !e.defaultPrevented) dismiss(true)
+  }
 
   const selected = selectedId ? campus.buildings.find((b) => b.id === selectedId) ?? null : null
   const selectedState = selected ? state.buildings.find((b) => b.id === selected.id) ?? null : null
   const statusById = new Map(state.buildings.map((b) => [b.id, buildingStatus(b, state)]))
   const fallback = <CampusFallback />
 
-  return <section className="campus-view" aria-label="Campus view">
+  return <section className="campus-view" aria-label="Campus view" onKeyDown={onViewKeyDown}>
     <div className="campus-toolbar">
       <div className="segmented-control campus-mode" role="group" aria-label="Compare the campus">
         {MODES.map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -150,7 +145,7 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
 
     <div className="campus-layout">
       <div className="campus-main">
-        <div className="campus-stage-wrap">
+        <div className="campus-stage-wrap" tabIndex={-1}>
           <div className={`campus-stage${state.outage ? ' campus-stage--outage' : ''}`}>
             <span className={`campus-stage-chip${state.outage ? ' campus-stage-chip--outage' : ''}`} aria-hidden="true">
               {state.time}{state.outage ? ' · Grid outage' : ''}

@@ -5,6 +5,12 @@ import App from './App'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture } from './test/backtestFixture'
 
+// The real view is lazy and pulls in three.js; jsdom never imports it.
+vi.mock('./campus/CampusView', () => ({
+  default: (props: { plan: { date: string } | null; theme: string; loading?: boolean }) =>
+    <div data-testid="campus-stub" data-date={props.plan?.date ?? ''} data-theme={props.theme} data-loading={String(Boolean(props.loading))} />,
+}))
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -454,5 +460,51 @@ describe('cost and carbon control', () => {
     await tick()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('152,703')).toBeInTheDocument()
+  })
+})
+
+describe('campus tab', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('lists Campus 3D second, opens it by click, sets #campus and hands the shown plan to the lazy view', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByText('152,703')
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'])
+    expect(screen.queryByTestId('campus-stub')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Campus 3D' }))
+    expect(window.location.hash).toBe('#campus')
+    const stub = await screen.findByTestId('campus-stub')
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'campus-tab')
+    expect(stub).toHaveAttribute('data-date', '2024-07-02')
+    expect(stub).toHaveAttribute('data-loading', 'false')
+    expect(['light', 'dark']).toContain(stub.getAttribute('data-theme'))
+  })
+
+  it('opens from the #campus hash, and arrow keys move between Plan, Campus and Trade-off', async () => {
+    window.history.replaceState(null, '', '/#campus')
+    mockApi()
+    render(<App />)
+    expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveAttribute('aria-selected', 'true')
+    await screen.findByTestId('campus-stub')
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Campus 3D' }), { key: 'ArrowLeft' })
+    expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('tab', { name: "Today's plan" }), { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Campus 3D' }), { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: 'Trade-off' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('follows the page theme and keeps the view mounted when switching away', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByText('152,703')
+    fireEvent.click(screen.getByRole('tab', { name: 'Campus 3D' }))
+    const stub = await screen.findByTestId('campus-stub')
+    const before = stub.getAttribute('data-theme')
+    fireEvent.click(screen.getByRole('button', { name: /Switch to (dark|light) theme/ }))
+    await waitFor(() => expect(screen.getByTestId('campus-stub')).not.toHaveAttribute('data-theme', before!))
+    fireEvent.click(screen.getByRole('tab', { name: "Today's plan" }))
+    expect(screen.getByTestId('campus-stub')).toBeInTheDocument()
   })
 })

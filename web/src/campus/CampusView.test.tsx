@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -108,6 +109,35 @@ describe('CampusView', () => {
     expect(screen.queryByRole('region', { name: 'Daffodil International University Main Building' })).toBeNull()
     expect(main).toHaveAttribute('aria-pressed', 'false')
     expect(main).toHaveFocus()
+  })
+
+  it('ignores Escape typed in an input outside the campus view', async () => {
+    const user = userEvent.setup()
+    render(<><input aria-label="Outside box" /><CampusView plan={campusPlan()} theme="light" /></>)
+    await screen.findByTestId('campus-canvas')
+    await user.click(listButton(/Residential Hall East/))
+    const outside = screen.getByRole('textbox', { name: 'Outside box' })
+    outside.focus()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('region', { name: 'Residential Hall East' })).toBeInTheDocument()
+    expect(outside).toHaveFocus()
+    listButton(/Residential Hall East/).focus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: 'Residential Hall East' })).toBeNull()
+  })
+
+  it('closes with Escape from inside the panel and returns focus to the list button, without side effects in a state updater', async () => {
+    const user = userEvent.setup()
+    render(<StrictMode><CampusView plan={campusPlan()} theme="light" /></StrictMode>)
+    await screen.findByTestId('campus-canvas')
+    const button = listButton(/Residential Hall East/)
+    await user.click(button)
+    const focusSpy = vi.spyOn(button, 'focus')
+    await user.click(screen.getByRole('button', { name: 'Close building details' }))
+    expect(screen.queryByRole('region', { name: 'Residential Hall East' })).toBeNull()
+    expect(button).toHaveFocus()
+    // A side effect inside a state updater runs twice under StrictMode.
+    expect(focusSpy).toHaveBeenCalledTimes(1)
   })
 
   it('selects from the scene and closes on a click on empty ground or the close button', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api/client'
 import type { ApiResult, DayInfo, PlanResponse } from './api/client'
 import PlanSummary from './components/PlanSummary'
@@ -17,7 +17,10 @@ import ShinyText from './fx/ShinyText'
 import { useReducedMotion } from './hooks/useReducedMotion'
 import { useDashboardMotion } from './hooks/useDashboardMotion'
 import ThemeToggle from './components/ThemeToggle'
+import { useDocumentTheme } from './hooks/useDocumentTheme'
 import './App.css'
+
+const CampusView = lazy(() => import('./campus/CampusView'))
 
 
 type SolvedPlan = { response: PlanResponse; requestedWeight: number }
@@ -63,9 +66,9 @@ function PlanPanel({ date, weight, onPlan, source, onSeeLimits }: { date: string
   </>
 }
 
-type Tab = 'plan' | 'backtest' | 'tradeoff'
-const tabOrder: Tab[] = ['plan', 'tradeoff', 'backtest']
-const hashTab = (): Tab => window.location.hash === '#tradeoff' ? 'tradeoff' : ['#backtest', '#limits'].includes(window.location.hash) ? 'backtest' : 'plan'
+type Tab = 'plan' | 'campus' | 'backtest' | 'tradeoff'
+const tabOrder: Tab[] = ['plan', 'campus', 'tradeoff', 'backtest']
+const hashTab = (): Tab => window.location.hash === '#tradeoff' ? 'tradeoff' : window.location.hash === '#campus' ? 'campus' : ['#backtest', '#limits'].includes(window.location.hash) ? 'backtest' : 'plan'
 
 export default function App() {
   const [backtestData] = useState(createBacktestData)
@@ -75,6 +78,7 @@ export default function App() {
   })
   const shell = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
+  const theme = useDocumentTheme()
   useDashboardMotion(shell, tabs.tab)
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([])
   const [days, setDays] = useState<ApiResult<DayInfo[]> | null>(null)
@@ -180,14 +184,14 @@ export default function App() {
         </p>
         <main>
           <div className="page-tabs" role="tablist" aria-label="Gridpilot AI views">
-            {["Today's plan", 'Trade-off', 'Backtest results'].map((label, index) => <button key={label} type="button" role="tab"
+            {["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'].map((label, index) => <button key={label} type="button" role="tab"
               id={`${tabOrder[index]}-tab`} aria-controls={`${tabOrder[index]}-panel`}
               aria-selected={tabs.tab === tabOrder[index]} tabIndex={tabs.tab === tabOrder[index] ? 0 : -1}
               ref={(element) => { tabButtons.current[index] = element }}
               onClick={() => selectTab(tabOrder[index])} onKeyDown={(event) => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
                 event.preventDefault()
-                const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabOrder.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : tabOrder.length - 1)) % tabOrder.length
                 selectTab(tabOrder[next])
                 tabButtons.current[next]?.focus()
               }}>{label}</button>)}
@@ -218,6 +222,11 @@ export default function App() {
           </div>
           <CloudEventPanel key={`cloud-${selectedDate}-${weight}-${cloudDemo}`} date={selectedDate} weight={weight} cooldown={cloudCooldown} open={cloudOpen} onOpenChange={setCloudOpen} />
           <OverridePanel key={`overrides-${selectedDate}-${weight}`} date={selectedDate} weight={weight} cooldown={overrideCooldown} baseline={currentPlan} source={backtestData} onSeeLimits={seeLimits} />
+          </div>
+          <div role="tabpanel" id="campus-panel" aria-labelledby="campus-tab" hidden={tabs.tab !== 'campus'} tabIndex={0}>
+            {tabs.visited.has('campus') && <Suspense fallback={<div className="campus-loading"><p role="status" className="skeleton-status">Loading the 3D campus…</p><PlanSkeleton /></div>}>
+              <CampusView plan={currentPlan} theme={theme} loading={!days || (days.ok && days.data.length > 0 && !currentPlan)} />
+            </Suspense>}
           </div>
           <div role="tabpanel" id="tradeoff-panel" aria-labelledby="tradeoff-tab" hidden={tabs.tab !== 'tradeoff'} tabIndex={0}>
             {tabs.visited.has('tradeoff') && <TradeoffView date={selectedDate} days={days?.ok ? days.data : []} weight={weight}
