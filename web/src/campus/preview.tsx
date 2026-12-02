@@ -1,38 +1,55 @@
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import CampusCanvas from './scene/CampusCanvas'
+import type { PlanResponse } from '../api/client'
+import '../App.css'
+import { planFixture } from '../test/fixtures'
+import CampusView from './CampusView'
 
-// Dev-only page (web/campus-preview.html) for looking at and screenshotting the 3D campus before it has a tab.
-// URL options: ?theme=dark&quality=low&rotate=1
+// Dev-only page (web/campus-preview.html) for looking at and screenshotting the campus view before it has a tab.
+// URL options: ?theme=dark&loading=1. The plan is a made-up but plausible day: solar around noon, an evening
+// grid outage (18:00-20:00) that the plan covers with the battery and the generator.
 
 const params = new URLSearchParams(window.location.search)
 
+function previewPlan(): PlanResponse {
+  const base = planFixture()
+  const n = 96
+  const s = base.plan.schedule
+  const schedule = Object.fromEntries(Object.keys(s).map((k) => [k, Array<number>(n).fill(0)])) as typeof s
+  const outage = Array<boolean>(n).fill(false)
+  for (let i = 0; i < n; i++) {
+    const h = i / 4
+    const occupied = h >= 8 && h < 21
+    schedule.base_load_kw[i] = occupied ? 150 + 40 * Math.sin(((h - 8) / 13) * Math.PI) : 70
+    schedule.hvac_kw[i] = occupied ? 60 + 30 * Math.sin(((h - 8) / 13) * Math.PI) : 10
+    schedule.ev_charge_kw[i] = h >= 9 && h < 12 ? 11 : 0
+    const sun = h > 6 && h < 18 ? Math.sin(((h - 6) / 12) * Math.PI) : 0
+    const demand = schedule.base_load_kw[i] + schedule.hvac_kw[i] + schedule.ev_charge_kw[i]
+    schedule.solar_used_kw[i] = Math.min(demand * 0.75, 180 * sun)
+    if (i >= 72 && i < 80) {
+      outage[i] = true
+      schedule.battery_discharge_kw[i] = demand * 0.7
+      schedule.generator_kw[i] = demand * 0.3
+    } else {
+      schedule.grid_import_kw[i] = demand - schedule.solar_used_kw[i]
+    }
+    schedule.battery_soc_kwh[i] = 200
+  }
+  return { ...base, plan: { ...base.plan, schedule }, signals: { ...base.signals, outage } }
+}
+
+const plan = previewPlan()
+
 export default function Preview() {
   const [theme, setTheme] = useState<'light' | 'dark'>(params.get('theme') === 'dark' ? 'dark' : 'light')
-  const [quality, setQuality] = useState<'high' | 'low'>(params.get('quality') === 'low' ? 'low' : 'high')
-  const [autoRotate, setAutoRotate] = useState(params.get('rotate') === '1')
-  const [selected, setSelected] = useState<string | null>(null)
-  const [hovered, setHovered] = useState<string | null>(null)
-  const ink = theme === 'dark' ? '#E6EDF7' : '#0B2545'
-  const button = { font: '13px system-ui, sans-serif', padding: '6px 10px', borderRadius: 8, cursor: 'pointer',
-    border: `1px solid ${ink}33`, background: theme === 'dark' ? '#0F1D30' : '#FFFFFF', color: ink }
-  return <div style={{ position: 'fixed', inset: 0, background: theme === 'dark' ? '#07111F' : '#F4F7FB' }}>
-    <CampusCanvas theme={theme} quality={quality} autoRotate={autoRotate} selectedId={selected} hoveredId={hovered}
-      onSelect={setSelected} onHover={setHovered} />
-    <div style={{ position: 'absolute', top: 12, left: 12, display: 'flex', gap: 8, flexWrap: 'wrap', color: ink,
-      font: '13px system-ui, sans-serif', alignItems: 'center' }}>
-      <button type="button" style={button} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-        Theme: {theme}
-      </button>
-      <button type="button" style={button} onClick={() => setQuality(quality === 'high' ? 'low' : 'high')}>
-        Quality: {quality}
-      </button>
-      <button type="button" style={button} onClick={() => setAutoRotate(!autoRotate)}>
-        Rotate: {autoRotate ? 'on' : 'off'}
-      </button>
-      <span>hover: {hovered ?? '-'} · selected: {selected ?? '-'}</span>
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  return <main style={{ maxWidth: 1360, margin: '0 auto', padding: '16px clamp(12px, 3vw, 28px) 32px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+      <h1 style={{ margin: 0, fontSize: '1.2rem' }}>Campus view (dev preview)</h1>
+      <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Theme: {theme}</button>
     </div>
-  </div>
+    <CampusView plan={params.get('loading') ? null : plan} loading={Boolean(params.get('loading'))} theme={theme} />
+  </main>
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Preview /></StrictMode>)

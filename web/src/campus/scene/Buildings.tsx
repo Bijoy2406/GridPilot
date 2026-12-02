@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
+import { Edges, Line } from '@react-three/drei'
 import * as THREE from 'three'
 import type { BuildingState } from '../campusState'
 import { pointInPolygon } from '../campusData'
 import { solarPanelLayout, type BuildingDescriptor } from './geometry'
 import type { ScenePalette } from './palette'
+import { mixHex } from './sky'
 import { pickHandlers, type Interaction } from './picking'
 import { extrudeShape } from './shapes'
 import { facadeRepeat, facadeTexture, windowMaskTexture, type FacadeStyle } from './textures'
@@ -32,10 +34,31 @@ interface BuildingProps {
   state: BuildingState | null
   hasState: boolean
   dark: boolean
+  night: number
+  reduced: boolean
   interaction: Interaction
 }
 
-function Building({ d, palette, textures, state, hasState, dark, interaction }: BuildingProps) {
+const FLICKER_MS = 700
+
+/** Wall colour and window glow for a building at the current slot. */
+function buildingLook(d: BuildingDescriptor, palette: ScenePalette, state: BuildingState | null, hasState: boolean,
+  dark: boolean, night: number) {
+  const base = d.kind === 'mosque' ? palette.mosqueWall : palette.wall
+  if (!hasState) {
+    return { wall: base, emissive: dark ? '#FFE2A8' : '#000000', intensity: dark ? 0.18 : 0 }
+  }
+  if (!state?.powered || !state.dominant) return { wall: palette.wallOff, emissive: '#000000', intensity: 0 }
+  // Walls take a clear tint of the dominant source and the windows glow in it, brighter at night.
+  const source = palette.source[state.dominant]
+  return {
+    wall: mixHex(base, source, dark ? 0.42 : 0.34),
+    emissive: source,
+    intensity: (dark ? 0.95 : 0.6) + night * (dark ? 0.55 : 0.9),
+  }
+}
+
+function Building({ d, palette, textures, state, hasState, dark, night, reduced, interaction }: BuildingProps) {
   const invalidate = useThree((s) => s.invalidate)
   const style: FacadeStyle = d.landmark === 'curved' || d.landmark === 'round' ? 'glass' : 'band'
   const geometry = useMemo(() => extrudeShape(d.shapePoints, d.heightM), [d])
@@ -57,27 +80,65 @@ function Building({ d, palette, textures, state, hasState, dark, interaction }: 
 
   const hovered = interaction.hoveredId === d.id
   const selected = interaction.selectedId === d.id
-  const base = d.kind === 'mosque' ? palette.mosqueWall : palette.wall
+  const look = buildingLook(d, palette, state, hasState, dark, night)
+  const powered = !hasState || Boolean(state?.powered)
+  const wasPowered = useRef(powered)
+  const flicker = useRef<{ until: number; intensity: number; emissive: string } | null>(null)
+
   useLayoutEffect(() => {
     const wall = materials[1]
-    wall.color.set(selected ? palette.wallSelected : hovered ? palette.wallHover : base)
-    // Windows glow in the dominant source colour when a slot state is given; neutral (faint warm in the dark
-    // theme, none in light) without one. Unpowered buildings stay dark.
-    if (hasState && state?.powered && state.dominant) {
-      wall.emissive.set(palette.source[state.dominant])
-      wall.emissiveIntensity = dark ? 0.75 : 0.45
-    } else if (!hasState && dark) {
-      wall.emissive.set('#FFE2A8')
-      wall.emissiveIntensity = 0.18
+    // Hover lifts the walls towards white; selection uses its own tint. The outline below does the heavy lifting.
+    wall.color.set(selected ? mixHex(look.wall, palette.wallSelected, 0.35) : hovered ? mixHex(look.wall, '#FFFFFF', 0.3) : look.wall)
+    wall.emissive.set(look.emissive)
+    wall.emissiveIntensity = look.intensity + (hovered || selected ? 0.25 : 0)
+    // Power just went out: the windows stutter briefly before going dark (skipped under reduced motion).
+    if (wasPowered.current && !powered && !reduced) {
+      flicker.current = { until: performance.now() + FLICKER_MS, intensity: 1.1, emissive: '#FFE2A8' }
+    }
+    wasPowered.current = powered
+    invalidate()
+  }, [materials, hovered, selected, look.wall, look.emissive, look.intensity, palette, powered, reduced, state, invalidate])
+
+  useFrame(() => {
+    const f = flicker.current
+    if (!f) return
+    const wall = materials[1]
+    const left = f.until - performance.now()
+    if (left <= 0) {
+      flicker.current = null
+      wall.emissive.set(look.emissive)
+      wall.emissiveIntensity = look.intensity
     } else {
-      wall.emissive.set('#000000')
-      wall.emissiveIntensity = 0
+      const on = Math.sin(left * 0.06) > 0.2 && Math.random() > 0.3
+      wall.emissive.set(f.emissive)
+      wall.emissiveIntensity = on ? f.intensity * (left / FLICKER_MS) : 0
     }
     invalidate()
-  }, [materials, hovered, selected, base, palette, state, hasState, dark, invalidate])
+  })
 
   return <mesh name={d.id} geometry={geometry} material={materials as unknown as THREE.Material[]}
-    castShadow receiveShadow {...pickHandlers(d.id, interaction)} />
+    castShadow receiveShadow {...pickHandlers(d.id, interaction)}>
+    {(hovered || selected) && <Edges threshold={20} color={palette.highlight} lineWidth={selected ? 3.2 : 2}
+      transparent opacity={selected ? 1 : 0.8} depthTest={false} renderOrder={5} />}
+  </mesh>
+}
+
+/** A floating marker over the selected building and an outline of its footprint on the ground. */
+function SelectionMarker({ d, palette }: { d: BuildingDescriptor; palette: ScenePalette }) {
+  const top = d.heightM + (d.landmark === 'mosque' ? 15 : 9)
+  const ring = useMemo(() => [...d.footprint, d.footprint[0]].map(([x, z]) => [x, 0.45, z] as [number, number, number]),
+    [d])
+  return <group raycast={() => null}>
+    <mesh position={[d.centroid[0], top, d.centroid[1]]} rotation={[Math.PI, 0, 0]} raycast={() => null}>
+      <coneGeometry args={[2.4, 5.5, 20]} />
+      <meshBasicMaterial color={palette.highlight} toneMapped={false} />
+    </mesh>
+    <mesh position={[d.centroid[0], top + 3.6, d.centroid[1]]} raycast={() => null}>
+      <sphereGeometry args={[2.2, 20, 12]} />
+      <meshBasicMaterial color={palette.highlight} toneMapped={false} />
+    </mesh>
+    <Line points={ring} color={palette.highlight} lineWidth={3} raycast={() => null} />
+  </group>
 }
 
 /** Lift/stair core boxes on taller roofs, placed at the centroid when it lies on the roof. */
@@ -93,13 +154,10 @@ function RoofCores({ descriptors, palette }: { descriptors: BuildingDescriptor[]
   </>
 }
 
-/** All rooftop solar panels in one instanced mesh, tilted slightly towards the south. */
-function SolarPanels({ descriptors, palette }: { descriptors: BuildingDescriptor[]; palette: ScenePalette }) {
+interface Panel { id: string; x: number; y: number; z: number; angle: number }
+
+function PanelMesh({ panels, palette, glow }: { panels: Panel[]; palette: ScenePalette; glow: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null)
-  const panels = useMemo(() => descriptors.filter((d) => d.solarRoof).flatMap((d) => {
-    const layout = solarPanelLayout(d.footprint)
-    return layout.centres.map(([x, z]) => ({ x, z, y: d.heightM + 0.55, angle: layout.angle }))
-  }), [descriptors])
   useLayoutEffect(() => {
     const mesh = ref.current
     if (!mesh) return
@@ -116,10 +174,33 @@ function SolarPanels({ descriptors, palette }: { descriptors: BuildingDescriptor
     mesh.computeBoundingSphere()
   }, [panels])
   if (panels.length === 0) return null
-  return <instancedMesh ref={ref} args={[undefined, undefined, panels.length]} castShadow raycast={() => null}>
+  return <instancedMesh key={panels.length} ref={ref} args={[undefined, undefined, panels.length]} castShadow
+    raycast={() => null}>
     <boxGeometry args={[2.2, 0.12, 1.9]} />
-    <meshStandardMaterial color={palette.solarPanel} roughness={0.35} metalness={0.35} />
+    {glow
+      ? <meshStandardMaterial color={mixHex(palette.solarPanel, palette.source.solar, 0.35)}
+        emissive={palette.source.solar} emissiveIntensity={0.85} roughness={0.35} metalness={0.2} />
+      : <meshStandardMaterial color={palette.solarPanel} roughness={0.35} metalness={0.35} />}
   </instancedMesh>
+}
+
+/** Rooftop solar panels, tilted slightly south; the arrays producing in this slot glow amber. */
+function SolarPanels({ descriptors, palette, active }: {
+  descriptors: BuildingDescriptor[]; palette: ScenePalette; active: ReadonlySet<string>
+}) {
+  const panels = useMemo<Panel[]>(() => descriptors.filter((d) => d.solarRoof).flatMap((d) => {
+    const layout = solarPanelLayout(d.footprint)
+    return layout.centres.map(([x, z]) => ({ id: d.id, x, z, y: d.heightM + 0.55, angle: layout.angle }))
+  }), [descriptors])
+  const key = [...active].sort().join(',')
+  const [on, off] = useMemo(() => {
+    const ids = new Set(key ? key.split(',') : [])
+    return [panels.filter((p) => ids.has(p.id)), panels.filter((p) => !ids.has(p.id))]
+  }, [panels, key])
+  return <>
+    <PanelMesh panels={on} palette={palette} glow />
+    <PanelMesh panels={off} palette={palette} glow={false} />
+  </>
 }
 
 export interface BuildingsProps {
@@ -128,15 +209,26 @@ export interface BuildingsProps {
   dark: boolean
   states: Map<string, BuildingState> | null
   interaction: Interaction
+  /** 0 by day, 1 at night (windows glow brighter). */
+  night?: number
+  reduced?: boolean
 }
 
 /** Extruded campus buildings with window bands; each body mesh carries its building id for picking. */
-export default function Buildings({ descriptors, palette, dark, states, interaction }: BuildingsProps) {
+export default function Buildings({
+  descriptors, palette, dark, states, interaction, night = 0, reduced = false,
+}: BuildingsProps) {
   const textures = useFacadeTextures(palette)
+  const activeRoofs = useMemo(() => new Set(states
+    ? [...states.values()].filter((b) => b.solarRoofActive).map((b) => b.id)
+    : []), [states])
+  const selected = descriptors.find((d) => d.id === interaction.selectedId) ?? null
   return <group name="buildings">
     {descriptors.map((d) => <Building key={d.id} d={d} palette={palette} textures={textures} dark={dark}
-      state={states?.get(d.id) ?? null} hasState={states !== null} interaction={interaction} />)}
+      night={night} reduced={reduced} state={states?.get(d.id) ?? null} hasState={states !== null}
+      interaction={interaction} />)}
     <RoofCores descriptors={descriptors} palette={palette} />
-    <SolarPanels descriptors={descriptors} palette={palette} />
+    <SolarPanels descriptors={descriptors} palette={palette} active={activeRoofs} />
+    {selected && <SelectionMarker d={selected} palette={palette} />}
   </group>
 }

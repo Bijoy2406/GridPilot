@@ -27,6 +27,9 @@ export interface ScenePalette {
   wall: string
   wallHover: string
   wallSelected: string
+  /** Walls of a building with no power, and the hover/selection outline colour. */
+  wallOff: string
+  highlight: string
   roof: string
   roofDetail: string
   glass: string
@@ -65,6 +68,8 @@ const light: ScenePalette = {
   wall: '#F8F4EA',
   wallHover: '#FFFFFF',
   wallSelected: '#E3ECFB',
+  wallOff: '#8E97A3',
+  highlight: '#0B2545',
   roof: '#E6E1D6',
   roofDetail: '#D3CDC0',
   glass: '#7D93AE',
@@ -101,6 +106,8 @@ const dark: ScenePalette = {
   wall: '#BAC5D4',
   wallHover: '#D6DFEB',
   wallSelected: '#C7D8F5',
+  wallOff: '#2A3340',
+  highlight: '#FFFFFF',
   roof: '#8D9AAD',
   roofDetail: '#7A879A',
   glass: '#22324A',

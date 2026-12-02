@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { campus } from '../campusData'
-import type { BuildingState, CampusSlotState } from '../campusState'
+import type { BuildingState, CampusSlotState, PowerSource } from '../campusState'
 import Buildings from './Buildings'
-import { buildingDescriptors, cameraPosition, campusBounds, frameDistance, type Quality } from './geometry'
+import EnergyFlows, { SourceYard } from './EnergyFlows'
+import { BATTERY_POINT, GENERATOR_POINT, GRID_POINT, clearAround, flowRoutes } from './flows'
+import {
+  buildingDescriptors, cameraPosition, campusBounds, frameDistance, type BuildingDescriptor, type Quality,
+} from './geometry'
 import Ground from './Ground'
 import Landmarks from './Landmarks'
-import { scenePalette, type ScenePalette } from './palette'
-import type { Interaction } from './picking'
+import { scenePalette } from './palette'
+import { createHoverGate, type Interaction } from './picking'
+import Sky from './Sky'
+import { skyAt } from './sky'
 import Trees from './Trees'
 
 export interface CampusCanvasProps {
@@ -34,21 +41,43 @@ function fitFor(aspect: number): number {
 }
 
 interface Framing { target: [number, number, number]; radius: number }
+type Vec3 = [number, number, number]
 
-/** Frames the campus for the current aspect until the user takes over the camera. */
-function CameraRig({ framing, palette, autoRotate }: { framing: Framing; palette: ScenePalette; autoRotate: boolean }) {
+const FLY_MS = 900
+const FOCUS_ELEVATION = 34
+
+/** Camera target and distance for a close look at one building. */
+function focusOn(d: BuildingDescriptor): { target: Vec3; distance: number } {
+  const r = Math.max(...d.footprint.map(([x, z]) => Math.hypot(x - d.centroid[0], z - d.centroid[1])))
+  const distance = Math.min(320, Math.max(170, r * 3.6 + d.heightM * 2))
+  return { target: [d.centroid[0], d.heightM * 0.45, d.centroid[1]], distance }
+}
+
+interface Flight {
+  fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTarget: THREE.Vector3; toTarget: THREE.Vector3; t0: number
+}
+
+/**
+ * Frames the campus for the current aspect until the user takes over the camera, and flies to the selected
+ * building (back to the overview when the selection clears). Instant under reduced motion.
+ */
+function CameraRig({ framing, background, autoRotate, focus, reduced }: {
+  framing: Framing; background: string; autoRotate: boolean; focus: BuildingDescriptor | null; reduced: boolean
+}) {
   const camera = useThree((s) => s.camera)
   const scene = useThree((s) => s.scene)
   const invalidate = useThree((s) => s.invalidate)
   const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height))
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
   const touched = useRef(false)
+  const flight = useRef<Flight | null>(null)
+  const lastFocus = useRef<string | null>(null)
   const distance = frameDistance(framing.radius * fitFor(aspect), FOV, aspect)
 
   useEffect(() => {
-    scene.fog = new THREE.Fog(palette.background, distance * 0.95, distance * 2.6)
+    scene.fog = new THREE.Fog(background, distance * 0.95, distance * 2.6)
     invalidate()
-  }, [scene, palette, distance, invalidate])
+  }, [scene, background, distance, invalidate])
 
   useEffect(() => {
     if (touched.current) return
@@ -59,24 +88,65 @@ function CameraRig({ framing, palette, autoRotate }: { framing: Framing; palette
     invalidate()
   }, [camera, framing, distance, invalidate])
 
+  const focusId = focus?.id ?? null
+  useEffect(() => {
+    const c = controls.current
+    if (!c || focusId === lastFocus.current) return
+    lastFocus.current = focusId
+    let toTarget: THREE.Vector3
+    let toPos: THREE.Vector3
+    if (focus) {
+      const f = focusOn(focus)
+      // Keep the current compass direction, at a calm elevation.
+      const azRad = Math.atan2(camera.position.x - c.target.x, camera.position.z - c.target.z)
+      // On wide screens the details panel covers the right of the view: aim a little to the building's right
+      // (camera right = (cos az, -sin az)) so the building sits left of centre.
+      const shift = aspect > 1.2 ? f.distance * 0.16 : 0
+      f.target = [f.target[0] + Math.cos(azRad) * shift, f.target[1], f.target[2] - Math.sin(azRad) * shift]
+      toTarget = new THREE.Vector3(...f.target)
+      toPos = new THREE.Vector3(...cameraPosition(f.target, f.distance, (azRad * 180) / Math.PI, FOCUS_ELEVATION))
+      touched.current = true
+    } else {
+      toTarget = new THREE.Vector3(...framing.target)
+      toPos = new THREE.Vector3(...cameraPosition(framing.target, distance, AZIMUTH, ELEVATION))
+      touched.current = false
+    }
+    if (reduced) {
+      flight.current = null
+      camera.position.copy(toPos)
+      c.target.copy(toTarget)
+      c.update()
+    } else {
+      flight.current = {
+        fromPos: camera.position.clone(), toPos, fromTarget: c.target.clone(), toTarget, t0: performance.now(),
+      }
+    }
+    invalidate()
+  }, [focusId, focus, camera, framing, distance, reduced, invalidate, aspect])
+
+  useFrame(() => {
+    const f = flight.current
+    const c = controls.current
+    if (!f || !c) return
+    const k = Math.min(1, (performance.now() - f.t0) / FLY_MS)
+    const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2
+    camera.position.lerpVectors(f.fromPos, f.toPos, e)
+    c.target.lerpVectors(f.fromTarget, f.toTarget, e)
+    c.update()
+    if (k >= 1) flight.current = null
+    invalidate()
+  })
+
   return <OrbitControls ref={controls} makeDefault target={framing.target} enableDamping dampingFactor={0.08}
     minDistance={70} maxDistance={Math.max(900, distance * 1.6)} minPolarAngle={0.12} maxPolarAngle={1.36}
-    autoRotate={autoRotate} autoRotateSpeed={0.35} onStart={() => { touched.current = true }} />
+    autoRotate={autoRotate} autoRotateSpeed={0.35}
+    onStart={() => { touched.current = true; flight.current = null }} />
 }
 
-function Lights({ palette, shadows, radius }: { palette: ScenePalette; shadows: boolean; radius: number }) {
-  const s = radius * 1.45
-  return <>
-    <hemisphereLight args={[palette.hemiSky, palette.hemiGround, palette.hemiIntensity]} />
-    {/* Sun from the south-south-west, so south faces are lit and shadows fall north-east, visible from the camera. */}
-    <directionalLight position={[-110, 300, 160]} intensity={palette.sunIntensity} color={palette.sun}
-      castShadow={shadows} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.6}
-      shadow-camera-left={-s} shadow-camera-right={s} shadow-camera-top={s} shadow-camera-bottom={-s}
-      shadow-camera-near={20} shadow-camera-far={900} />
-  </>
-}
+const YARD: [number, number][] = [GRID_POINT, BATTERY_POINT, GENERATOR_POINT].map((p) => [p[0], p[2]])
+const SOURCES: PowerSource[] = ['grid', 'solar', 'battery', 'generator']
 
-/** The static 3D campus: ground, buildings, landmarks and trees with an orbit camera. */
+/** The 3D campus: ground, buildings, landmarks and trees with an orbit camera, lit and coloured by the slot state. */
 export default function CampusCanvas({
   state = null, selectedId = null, hoveredId = null, onSelect, onHover, theme,
   autoRotate = false, quality = 'high', className,
@@ -92,7 +162,20 @@ export default function CampusCanvas({
   const states = useMemo(() => (state
     ? new Map<string, BuildingState>(state.buildings.map((b) => [b.id, b]))
     : null), [state])
-  const interaction: Interaction = { selectedId, hoveredId, onSelect, onHover }
+  const reduced = useReducedMotion()
+  // One gate for every mesh, so hover does not flicker between the parts of one building.
+  const onHoverRef = useRef(onHover)
+  useEffect(() => { onHoverRef.current = onHover }, [onHover])
+  const gate = useMemo(() => createHoverGate((id) => onHoverRef.current?.(id)), [])
+  useEffect(() => () => gate.dispose(), [gate])
+  const interaction: Interaction = { selectedId, hoveredId, onSelect, onHover: gate.set }
+  const trees = useMemo(() => clearAround(campus.trees, YARD, 10), [])
+  const sky = skyAt(palette, state ? state.daylight : null)
+  const routes = useMemo(() => flowRoutes(state, descriptors), [state, descriptors])
+  const active = useMemo(() => Object.fromEntries(SOURCES.map((src) => [src, (state?.siteSupply[src] ?? 0) > 0])) as
+    Record<PowerSource, boolean>, [state])
+  const focus = descriptors.find((d) => d.id === selectedId) ?? null
+  const rotate = autoRotate && !reduced
   const q: Quality = quality
   const shadows = q === 'high'
   const initial = cameraPosition(framing.target, frameDistance(framing.radius * fitFor(1.6), FOV, 1.6), AZIMUTH, ELEVATION)
@@ -102,19 +185,21 @@ export default function CampusCanvas({
 
   return <div className={className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Canvas flat shadows={shadows ? 'soft' : false} dpr={q === 'low' ? 1 : [1, 1.5]}
-      frameloop={autoRotate ? 'always' : 'demand'}
+      frameloop={rotate ? 'always' : 'demand'}
       gl={{ antialias: q === 'high', powerPreference: 'high-performance' }}
       camera={{ fov: FOV, near: 2, far: 4000, position: initial }}
       onPointerMissed={() => onSelect?.(null)}
-      style={{ background: palette.background }}>
-      <color attach="background" args={[palette.background]} />
-      <Lights palette={palette} shadows={shadows} radius={framing.radius} />
+      style={{ background: sky.background }}>
+      <color attach="background" args={[sky.background]} />
+      <Sky palette={palette} sky={sky} shadows={shadows} radius={framing.radius} />
       <Ground data={campus} palette={palette} shadows={shadows} />
       <Buildings descriptors={descriptors} palette={palette} dark={theme === 'dark'} states={states}
-        interaction={interaction} />
+        interaction={interaction} night={sky.night} reduced={reduced} />
       <Landmarks descriptors={descriptors} palette={palette} interaction={interaction} />
-      <Trees trees={campus.trees} palette={palette} quality={q} />
-      <CameraRig framing={framing} palette={palette} autoRotate={autoRotate} />
+      <Trees trees={trees} palette={palette} quality={q} />
+      <SourceYard palette={palette} active={active} />
+      <EnergyFlows routes={routes} palette={palette} reduced={reduced} dark={theme === 'dark'} />
+      <CameraRig framing={framing} background={sky.background} autoRotate={rotate} focus={focus} reduced={reduced} />
     </Canvas>
   </div>
 }
