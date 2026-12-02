@@ -222,6 +222,47 @@ export function campusBounds(data: CampusData): { centre: Point; radius: number 
   return { centre, radius }
 }
 
+/** Margin (metres) the model base extends beyond the outermost building, ground feature or tree. */
+export const PLINTH_MARGIN = 16
+
+/** The four ground corners of the model base (y = 0), with its margin. */
+export function plinthCorners(data: CampusData): [number, number, number][] {
+  const pts: Point[] = [...data.buildings.flatMap((b) => b.footprint), ...data.ground.flatMap((g) => g.polygon), ...data.trees]
+  const minX = Math.min(...pts.map((p) => p[0])) - PLINTH_MARGIN
+  const maxX = Math.max(...pts.map((p) => p[0])) + PLINTH_MARGIN
+  const minZ = Math.min(...pts.map((p) => p[1])) - PLINTH_MARGIN
+  const maxZ = Math.max(...pts.map((p) => p[1])) + PLINTH_MARGIN
+  return [[minX, 0, minZ], [maxX, 0, minZ], [maxX, 0, maxZ], [minX, 0, maxZ]]
+}
+
+/**
+ * Smallest camera distance from `target` (looking at it from `azimuthDeg` / `elevationDeg`, see cameraPosition)
+ * at which every point stays inside the view. `fill` is the fraction of the half-width / half-height the
+ * outermost point may use (1 = touching the edge, 0.92 = a small border).
+ */
+export function fitDistance(
+  points: [number, number, number][], target: [number, number, number], azimuthDeg: number, elevationDeg: number,
+  fovDeg: number, aspect: number, fill = 1,
+): number {
+  const az = (azimuthDeg * Math.PI) / 180
+  const el = (elevationDeg * Math.PI) / 180
+  const f = [-Math.sin(az) * Math.cos(el), -Math.sin(el), -Math.cos(az) * Math.cos(el)]
+  const rl = Math.hypot(f[2], f[0])
+  const r = [-f[2] / rl, 0, f[0] / rl]
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]
+  const tanV = Math.tan((fovDeg * Math.PI) / 360) * fill
+  const tanH = tanV * aspect
+  let distance = 0
+  for (const p of points) {
+    const q = [p[0] - target[0], p[1] - target[1], p[2] - target[2]]
+    const along = q[0] * f[0] + q[1] * f[1] + q[2] * f[2]
+    const x = Math.abs(q[0] * r[0] + q[1] * r[1] + q[2] * r[2])
+    const y = Math.abs(q[0] * u[0] + q[1] * u[1] + q[2] * u[2])
+    distance = Math.max(distance, x / tanH - along, y / tanV - along)
+  }
+  return distance
+}
+
 /** Camera distance that fits a sphere of `radius` in a perspective view (`fovDeg` vertical) at this aspect. */
 export function frameDistance(radius: number, fovDeg: number, aspect: number): number {
   const vHalf = (fovDeg * Math.PI) / 360

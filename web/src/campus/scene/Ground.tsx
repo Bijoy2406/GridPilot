@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { CampusData, GroundFeature } from '../campusData'
-import { fieldFrame, toShapePoints, type Frame } from './geometry'
+import { PLINTH_MARGIN, fieldFrame, toShapePoints, type Frame } from './geometry'
 import type { ScenePalette } from './palette'
 import { flatShape } from './shapes'
 import { courtTexture, pitchTexture } from './textures'
@@ -10,7 +10,7 @@ import { courtTexture, pitchTexture } from './textures'
 // the football field (mowing stripes + markings) and courts drawn as flat layers just above it.
 
 const PLINTH_DEPTH = 3
-const MARGIN = 16
+const MARGIN = PLINTH_MARGIN
 const CORNER = 18
 
 // Small vertical offsets keep coplanar layers from flickering.

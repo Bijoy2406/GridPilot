@@ -4,7 +4,7 @@ import { Edges, Line } from '@react-three/drei'
 import * as THREE from 'three'
 import type { BuildingState } from '../campusState'
 import { pointInPolygon } from '../campusData'
-import { solarPanelLayout, type BuildingDescriptor } from './geometry'
+import { solarPanelLayout, type BuildingDescriptor, type Quality } from './geometry'
 import type { ScenePalette } from './palette'
 import { mixHex } from './sky'
 import { pickHandlers, type Interaction } from './picking'
@@ -156,7 +156,13 @@ function RoofCores({ descriptors, palette }: { descriptors: BuildingDescriptor[]
 
 interface Panel { id: string; x: number; y: number; z: number; angle: number }
 
-function PanelMesh({ panels, palette, glow }: { panels: Panel[]; palette: ScenePalette; glow: boolean }) {
+// On 'low' quality (dpr 1, no antialiasing) the 0.4 m gaps between panels shrink below a pixel and shimmer, so
+// the panels grow to fill their grid cell and use a flat, unlit colour: each array reads as one clean slab.
+const PANEL_SOLID_SCALE = 1.2
+
+function PanelMesh({ panels, palette, glow, solid }: {
+  panels: Panel[]; palette: ScenePalette; glow: boolean; solid: boolean
+}) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current
@@ -164,20 +170,24 @@ function PanelMesh({ panels, palette, glow }: { panels: Panel[]; palette: SceneP
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const e = new THREE.Euler()
+    const k = solid ? PANEL_SOLID_SCALE : 1
     panels.forEach((p, i) => {
       e.set(-0.18, p.angle, 0, 'YXZ')
       q.setFromEuler(e)
-      m.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(1, 1, 1))
+      m.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(k, 1, k))
       mesh.setMatrixAt(i, m)
     })
     mesh.instanceMatrix.needsUpdate = true
     mesh.computeBoundingSphere()
-  }, [panels])
+  }, [panels, solid])
   if (panels.length === 0) return null
   return <instancedMesh key={panels.length} ref={ref} args={[undefined, undefined, panels.length]} castShadow
     raycast={() => null}>
     <boxGeometry args={[2.2, 0.12, 1.9]} />
-    {glow
+    {solid
+      ? <meshBasicMaterial color={glow ? mixHex(palette.solarPanel, palette.source.solar, 0.6) : palette.solarPanel}
+        toneMapped={false} />
+      : glow
       ? <meshStandardMaterial color={mixHex(palette.solarPanel, palette.source.solar, 0.35)}
         emissive={palette.source.solar} emissiveIntensity={0.85} roughness={0.35} metalness={0.2} />
       : <meshStandardMaterial color={palette.solarPanel} roughness={0.35} metalness={0.35} />}
@@ -185,8 +195,8 @@ function PanelMesh({ panels, palette, glow }: { panels: Panel[]; palette: SceneP
 }
 
 /** Rooftop solar panels, tilted slightly south; the arrays producing in this slot glow amber. */
-function SolarPanels({ descriptors, palette, active }: {
-  descriptors: BuildingDescriptor[]; palette: ScenePalette; active: ReadonlySet<string>
+function SolarPanels({ descriptors, palette, active, solid }: {
+  descriptors: BuildingDescriptor[]; palette: ScenePalette; active: ReadonlySet<string>; solid: boolean
 }) {
   const panels = useMemo<Panel[]>(() => descriptors.filter((d) => d.solarRoof).flatMap((d) => {
     const layout = solarPanelLayout(d.footprint)
@@ -198,8 +208,8 @@ function SolarPanels({ descriptors, palette, active }: {
     return [panels.filter((p) => ids.has(p.id)), panels.filter((p) => !ids.has(p.id))]
   }, [panels, key])
   return <>
-    <PanelMesh panels={on} palette={palette} glow />
-    <PanelMesh panels={off} palette={palette} glow={false} />
+    <PanelMesh panels={on} palette={palette} glow solid={solid} />
+    <PanelMesh panels={off} palette={palette} glow={false} solid={solid} />
   </>
 }
 
@@ -212,11 +222,12 @@ export interface BuildingsProps {
   /** 0 by day, 1 at night (windows glow brighter). */
   night?: number
   reduced?: boolean
+  quality?: Quality
 }
 
 /** Extruded campus buildings with window bands; each body mesh carries its building id for picking. */
 export default function Buildings({
-  descriptors, palette, dark, states, interaction, night = 0, reduced = false,
+  descriptors, palette, dark, states, interaction, night = 0, reduced = false, quality = 'high',
 }: BuildingsProps) {
   const textures = useFacadeTextures(palette)
   const activeRoofs = useMemo(() => new Set(states
@@ -227,8 +238,8 @@ export default function Buildings({
     {descriptors.map((d) => <Building key={d.id} d={d} palette={palette} textures={textures} dark={dark}
       night={night} reduced={reduced} state={states?.get(d.id) ?? null} hasState={states !== null}
       interaction={interaction} />)}
-    <RoofCores descriptors={descriptors} palette={palette} />
-    <SolarPanels descriptors={descriptors} palette={palette} active={activeRoofs} />
+    {quality === 'high' && <RoofCores descriptors={descriptors} palette={palette} />}
+    <SolarPanels descriptors={descriptors} palette={palette} active={activeRoofs} solid={quality === 'low'} />
     {selected && <SelectionMarker d={selected} palette={palette} />}
   </group>
 }

@@ -9,12 +9,13 @@ import Buildings from './Buildings'
 import EnergyFlows, { SourceYard } from './EnergyFlows'
 import { BATTERY_POINT, GENERATOR_POINT, GRID_POINT, clearAround, flowRoutes } from './flows'
 import {
-  buildingDescriptors, cameraPosition, campusBounds, frameDistance, type BuildingDescriptor, type Quality,
+  buildingDescriptors, cameraPosition, campusBounds, fitDistance, plinthCorners, type BuildingDescriptor, type Quality,
 } from './geometry'
 import Ground from './Ground'
 import Landmarks from './Landmarks'
 import { scenePalette } from './palette'
 import { createHoverGate, type Interaction } from './picking'
+import { useAnimating } from '../useAnimating'
 import Sky from './Sky'
 import { skyAt } from './sky'
 import Trees from './Trees'
@@ -34,11 +35,10 @@ export interface CampusCanvasProps {
 const FOV = 32
 const AZIMUTH = 45 // from south towards east: the camera stands south-east of the campus
 const ELEVATION = 40
-// The bounding circle is conservative for a flat campus seen at 40 deg, so frame a little tighter on wide
-// screens; on portrait screens the plinth's diagonal spans the width, so use more of the circle.
-function fitFor(aspect: number): number {
-  return Math.min(1.22, Math.max(0.97, 0.97 + (1.1 - aspect) * 0.4))
-}
+// The whole plinth (rectangle with its margin) must stay in view at every canvas aspect, so the camera backs off
+// until its four corners fit, with a small border. Phones (portrait) are limited by width, desktops by height.
+const FILL = 0.96
+const CORNERS = plinthCorners(campus)
 
 interface Framing { target: [number, number, number]; radius: number }
 type Vec3 = [number, number, number]
@@ -72,7 +72,7 @@ function CameraRig({ framing, background, autoRotate, focus, reduced }: {
   const touched = useRef(false)
   const flight = useRef<Flight | null>(null)
   const lastFocus = useRef<string | null>(null)
-  const distance = frameDistance(framing.radius * fitFor(aspect), FOV, aspect)
+  const distance = fitDistance(CORNERS, framing.target, AZIMUTH, ELEVATION, FOV, aspect, FILL)
 
   useEffect(() => {
     scene.fog = new THREE.Fog(background, distance * 0.95, distance * 2.6)
@@ -175,15 +175,20 @@ export default function CampusCanvas({
   const active = useMemo(() => Object.fromEntries(SOURCES.map((src) => [src, (state?.siteSupply[src] ?? 0) > 0])) as
     Record<PowerSource, boolean>, [state])
   const focus = descriptors.find((d) => d.id === selectedId) ?? null
-  const rotate = autoRotate && !reduced
+  const wrap = useRef<HTMLDivElement>(null)
+  // Everything that moves on its own (flows, auto-rotate) stops when the tab is hidden, the canvas is off-screen
+  // or motion is reduced; the frame loop then only draws on demand.
+  const animating = useAnimating(wrap, reduced)
+  const rotate = autoRotate && animating
   const q: Quality = quality
   const shadows = q === 'high'
-  const initial = cameraPosition(framing.target, frameDistance(framing.radius * fitFor(1.6), FOV, 1.6), AZIMUTH, ELEVATION)
+  const initial = cameraPosition(framing.target, fitDistance(CORNERS, framing.target, AZIMUTH, ELEVATION, FOV, 1.6, FILL),
+    AZIMUTH, ELEVATION)
 
   // A hovered mesh can unmount (theme or quality change) without a pointer-out; never leave the cursor stuck.
   useEffect(() => () => { document.body.style.cursor = '' }, [])
 
-  return <div className={className} style={{ position: 'relative', width: '100%', height: '100%' }}>
+  return <div ref={wrap} className={className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Canvas flat shadows={shadows ? 'soft' : false} dpr={q === 'low' ? 1 : [1, 1.5]}
       frameloop={rotate ? 'always' : 'demand'}
       gl={{ antialias: q === 'high', powerPreference: 'high-performance' }}
@@ -194,11 +199,11 @@ export default function CampusCanvas({
       <Sky palette={palette} sky={sky} shadows={shadows} radius={framing.radius} />
       <Ground data={campus} palette={palette} shadows={shadows} />
       <Buildings descriptors={descriptors} palette={palette} dark={theme === 'dark'} states={states}
-        interaction={interaction} night={sky.night} reduced={reduced} />
+        interaction={interaction} night={sky.night} reduced={reduced} quality={q} />
       <Landmarks descriptors={descriptors} palette={palette} interaction={interaction} />
       <Trees trees={trees} palette={palette} quality={q} />
       <SourceYard palette={palette} active={active} />
-      <EnergyFlows routes={routes} palette={palette} reduced={reduced} dark={theme === 'dark'} />
+      <EnergyFlows routes={routes} palette={palette} dark={theme === 'dark'} animate={animating} quality={q} />
       <CameraRig framing={framing} background={sky.background} autoRotate={rotate} focus={focus} reduced={reduced} />
     </Canvas>
   </div>

@@ -11,7 +11,7 @@ import CampusView from './CampusView'
 // or empty ground the way the real canvas does.
 vi.mock('./scene/CampusCanvas', () => ({
   default: (props: CampusCanvasProps) => <div data-testid="campus-canvas" data-selected={props.selectedId ?? ''}
-    data-auto-rotate={String(Boolean(props.autoRotate))}>
+    data-auto-rotate={String(Boolean(props.autoRotate))} data-quality={props.quality ?? ''}>
     <button type="button" onClick={() => props.onSelect?.('mosque')}>scene: click mosque</button>
     <button type="button" onClick={() => props.onSelect?.(null)}>scene: click ground</button>
   </div>,
@@ -50,6 +50,18 @@ function reducedMotion(matches: boolean) {
     matches: matches && query.includes('reduce'), media: query, onchange: null,
     addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
   }) as unknown as MediaQueryList)
+}
+
+/** matchMedia where only the listed fragments match (e.g. '640px'); reduced motion via 'reduce'. */
+function mediaMatching(...fragments: string[]) {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    matches: fragments.some((f) => query.includes(f)), media: query, onchange: null,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+  }) as unknown as MediaQueryList)
+}
+
+function hardware(cores: number) {
+  Object.defineProperty(navigator, 'hardwareConcurrency', { value: cores, configurable: true })
 }
 
 async function renderView(plan: PlanResponse | null = campusPlan()) {
@@ -225,5 +237,62 @@ describe('CampusView', () => {
     expect(screen.getByRole('list', { name: 'Power status legend' })).toBeInTheDocument()
     await userEvent.setup().click(listButton(/DIU Central Jame Mosque/))
     expect(screen.getByRole('region', { name: 'DIU Central Jame Mosque' })).toBeInTheDocument()
+  })
+
+  describe('quality and phone behaviour', () => {
+    const scrollSpy = vi.fn()
+    beforeEach(() => {
+      scrollSpy.mockClear()
+      Element.prototype.scrollIntoView = scrollSpy
+      hardware(8)
+    })
+
+    it('picks high quality on a wide, strong device and low on a phone width', async () => {
+      mediaMatching()
+      const wide = await renderView()
+      expect(screen.getByTestId('campus-canvas')).toHaveAttribute('data-quality', 'high')
+      wide.unmount()
+      mediaMatching('640px')
+      await renderView()
+      expect(screen.getByTestId('campus-canvas')).toHaveAttribute('data-quality', 'low')
+    })
+
+    it('picks low quality on a weak CPU', async () => {
+      mediaMatching()
+      hardware(4)
+      await renderView()
+      expect(screen.getByTestId('campus-canvas')).toHaveAttribute('data-quality', 'low')
+    })
+
+    it('scrolls the building panel into view (smooth) when a building is picked from the list on a phone', async () => {
+      mediaMatching('860px')
+      const user = userEvent.setup()
+      await renderView()
+      await user.click(listButton(/Mosque/))
+      const panel = document.querySelector('.campus-panel') as HTMLElement
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(scrollSpy.mock.instances[0]).toBe(panel)
+      expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' })
+    })
+
+    it('scrolls instantly under reduced motion', async () => {
+      mediaMatching('860px', 'reduce')
+      const user = userEvent.setup()
+      await renderView()
+      await user.click(listButton(/Mosque/))
+      expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' })
+    })
+
+    it('does not scroll on a wide screen, nor when the building is picked in the scene, nor on close', async () => {
+      mediaMatching()
+      const user = userEvent.setup()
+      await renderView()
+      await user.click(listButton(/Mosque/))
+      expect(scrollSpy).not.toHaveBeenCalled()
+      mediaMatching('860px')
+      await user.click(screen.getByRole('button', { name: 'scene: click mosque' }))
+      await user.click(screen.getByRole('button', { name: 'scene: click ground' }))
+      expect(scrollSpy).not.toHaveBeenCalled()
+    })
   })
 })

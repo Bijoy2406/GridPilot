@@ -2,15 +2,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { PowerSource } from '../campusState'
+import { flowInterval, nextFrameDelay } from '../perf'
 import { BATTERY_POINT, GENERATOR_POINT, GRID_POINT, arcPoints, type FlowRoute, type Vec3 } from './flows'
+import type { Quality } from './geometry'
 import type { ScenePalette } from './palette'
 
 // Animated light trails along raised arcs from each source to the buildings it powers. One line batch per
 // source and one instanced mesh for every moving light, so the cost stays a handful of draw calls.
 
-const SEGMENTS = 32
-const HEADS = 3 // lights per route
-const TRAIL = [1, 0.62, 0.38] // head and two trailing sparks (scale)
+// 'low' quality: shorter arcs, one light per route with one spark behind it, a rougher sphere, ~30 fps updates.
+interface Detail { segments: number; heads: number; trail: number[]; sphere: [number, number] }
+const DETAIL: Record<Quality, Detail> = {
+  high: { segments: 32, heads: 3, trail: [1, 0.62, 0.38], sphere: [10, 8] }, // head and two trailing sparks (scale)
+  low: { segments: 20, heads: 2, trail: [1, 0.55], sphere: [6, 4] },
+}
 const TRAIL_GAP = 0.025
 const SPEED = 0.32 // route lengths per second
 const SOURCES: PowerSource[] = ['grid', 'solar', 'battery', 'generator']
@@ -32,13 +37,23 @@ function hash01(text: string): number {
   return ((h >>> 0) % 1000) / 1000
 }
 
-export interface EnergyFlowsProps { routes: FlowRoute[]; palette: ScenePalette; reduced: boolean; dark: boolean }
+export interface EnergyFlowsProps {
+  routes: FlowRoute[]; palette: ScenePalette; dark: boolean
+  /** False when the tab is hidden, the canvas is off-screen or motion is reduced: the lights stand still. */
+  animate: boolean
+  quality?: Quality
+}
 
-export default function EnergyFlows({ routes, palette, reduced, dark }: EnergyFlowsProps) {
+/** Half a display frame: a timer that fires this early lets the next vsync land on the target interval. */
+const VSYNC_SLACK_MS = 8
+
+export default function EnergyFlows({ routes, palette, dark, animate, quality = 'high' }: EnergyFlowsProps) {
   const invalidate = useThree((s) => s.invalidate)
+  const { segments, heads: HEADS, trail: TRAIL, sphere } = DETAIL[quality]
+  const interval = flowInterval(quality)
   const tracks = useMemo<Track[]>(() => routes.map((r) => ({
-    source: r.source, points: arcPoints(r.from, r.to, SEGMENTS), phase: hash01(r.id),
-  })), [routes])
+    source: r.source, points: arcPoints(r.from, r.to, segments), phase: hash01(r.id),
+  })), [routes, segments])
 
   const lines = useMemo(() => SOURCES.map((source) => {
     const positions: number[] = []
@@ -77,7 +92,7 @@ export default function EnergyFlows({ routes, palette, reduced, dark }: EnergyFl
       }
       im.instanceMatrix.needsUpdate = true
     }
-  }, [tracks])
+  }, [tracks, HEADS, TRAIL])
 
   useLayoutEffect(() => {
     const im = mesh.current
@@ -92,12 +107,25 @@ export default function EnergyFlows({ routes, palette, reduced, dark }: EnergyFl
     place(0)
     im.computeBoundingSphere()
     invalidate()
-  }, [tracks, palette, place, invalidate])
+  }, [tracks, palette, place, invalidate, HEADS, TRAIL])
 
+  // Frames are requested on demand: each rendered frame moves the lights and asks for the next one, after a
+  // short pause on 'low' so the scene redraws at ~30 fps. Nothing is requested while paused.
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (animate) invalidate() // restart the loop after a pause
+    return () => window.clearTimeout(timer.current)
+  }, [animate, invalidate])
   useFrame((state) => {
-    if (reduced || count === 0) return
+    if (!animate || count === 0) return
     place(state.clock.elapsedTime)
-    invalidate()
+    const start = performance.now()
+    window.clearTimeout(timer.current)
+    if (interval === 0) invalidate()
+    else {
+      const wait = Math.max(0, nextFrameDelay(performance.now(), start, interval) - VSYNC_SLACK_MS)
+      timer.current = window.setTimeout(invalidate, wait)
+    }
   })
 
   if (tracks.length === 0) return null
@@ -108,7 +136,7 @@ export default function EnergyFlows({ routes, palette, reduced, dark }: EnergyFl
     </lineSegments>)}
     <instancedMesh key={count} ref={mesh} args={[undefined, undefined, count]} raycast={() => null}
       frustumCulled={false}>
-      <sphereGeometry args={[1.25, 10, 8]} />
+      <sphereGeometry args={[1.25, sphere[0], sphere[1]]} />
       <meshBasicMaterial toneMapped={false} />
     </instancedMesh>
   </group>

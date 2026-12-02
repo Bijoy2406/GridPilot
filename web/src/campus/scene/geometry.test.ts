@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { campus, pointInPolygon, signedArea, type Point } from '../campusData'
 import {
-  buildingDescriptors, cameraPosition, campusBounds, circlePolygon, fieldFrame, floorHeight, frameDistance,
+  buildingDescriptors, cameraPosition, campusBounds, fitDistance, plinthCorners, circlePolygon, fieldFrame, floorHeight, frameDistance,
   roundFit, solarPanelLayout, toShapePoints, treeInstances,
 } from './geometry'
 
@@ -157,5 +157,61 @@ describe('camera framing', () => {
     expect(x).toBeCloseTo(z)
     expect(Math.hypot(x, y, z)).toBeCloseTo(100)
     expect((Math.asin(y / 100) * 180) / Math.PI).toBeCloseTo(40)
+  })
+})
+
+describe('fitDistance (plinth fits every aspect)', () => {
+  const FOV = 32
+  const target: [number, number, number] = [10, 0, 10]
+  /** NDC (-1..1) of a world point for a camera at `distance` looking at `target` from az/el. */
+  function ndc(p: [number, number, number], distance: number, az: number, el: number, aspect: number) {
+    const cam = cameraPosition(target, distance, az, el)
+    const fwd = [target[0] - cam[0], target[1] - cam[1], target[2] - cam[2]]
+    const fl = Math.hypot(...fwd)
+    const f = fwd.map((v) => v / fl)
+    const right = [-f[2], 0, f[0]]
+    const rl = Math.hypot(...right)
+    const r = right.map((v) => v / rl)
+    const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]
+    const rel = [p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]]
+    const depth = rel[0] * f[0] + rel[1] * f[1] + rel[2] * f[2]
+    const t = Math.tan((FOV * Math.PI) / 360)
+    const x = (rel[0] * r[0] + rel[1] * r[1] + rel[2] * r[2]) / (depth * t * aspect)
+    const y = (rel[0] * u[0] + rel[1] * u[1] + rel[2] * u[2]) / (depth * t)
+    return { x, y }
+  }
+
+  it('keeps every corner inside the view, and is tight (the farthest corner touches the margin)', () => {
+    const box = plinthCorners(campus)
+    for (const aspect of [390 / 520, 360 / 460, 1, 1.6]) {
+      const d = fitDistance(box, target, 45, 40, FOV, aspect, 1)
+      let worst = 0
+      for (const c of box) {
+        const { x, y } = ndc(c, d, 45, 40, aspect)
+        worst = Math.max(worst, Math.abs(x), Math.abs(y))
+      }
+      expect(worst).toBeGreaterThan(0.999)
+      expect(worst).toBeLessThan(1.001)
+    }
+  })
+
+  it('backs off further for a margin and for a narrower view', () => {
+    const box = plinthCorners(campus)
+    expect(fitDistance(box, target, 45, 40, FOV, 0.75, 0.92)).toBeGreaterThan(fitDistance(box, target, 45, 40, FOV, 0.75, 1))
+    expect(fitDistance(box, target, 45, 40, FOV, 0.5, 1)).toBeGreaterThan(fitDistance(box, target, 45, 40, FOV, 1.6, 1))
+  })
+
+  it('plinthCorners spans every building with the plinth margin', () => {
+    const box = plinthCorners(campus)
+    const xs = box.map((c) => c[0])
+    const zs = box.map((c) => c[2])
+    for (const b of campus.buildings) {
+      for (const [x, z] of b.footprint) {
+        expect(x).toBeGreaterThan(Math.min(...xs))
+        expect(x).toBeLessThan(Math.max(...xs))
+        expect(z).toBeGreaterThan(Math.min(...zs))
+        expect(z).toBeLessThan(Math.max(...zs))
+      }
+    }
   })
 })

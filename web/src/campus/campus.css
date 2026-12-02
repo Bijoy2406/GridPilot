@@ -222,6 +222,7 @@
   .campus-buildings ul { max-height: none; }
 }
 @media (max-width: 520px) {
+  .campus-stage { height: clamp(15rem, 42vh, 24rem); }
   .campus-timeline { grid-template-columns: auto minmax(0, 1fr); }
   .campus-track { grid-column: 1 / -1; }
   .campus-legend ul { grid-template-columns: 1fr 1fr; }

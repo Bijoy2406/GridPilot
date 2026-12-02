@@ -6,6 +6,8 @@ import CampusFallback from './CampusFallback'
 import CampusLegend from './CampusLegend'
 import CampusTimeline from './CampusTimeline'
 import { campus } from './campusData'
+import type { Quality } from './scene/geometry'
+import { detectQuality } from './perf'
 import { campusSlotState, slotCount, type CampusMode } from './campusState'
 import StatusTag from './StatusTag'
 import { STATUS_LABEL, buildingStatus } from './status'
@@ -21,12 +23,16 @@ export interface CampusViewProps {
   plan: PlanResponse | null
   theme: 'light' | 'dark'
   loading?: boolean
+  /** Force a quality tier; by default it follows the screen width, CPU cores and memory (see perf.ts). */
+  quality?: Quality
 }
 
 const CAMPUS_CAPTION = "Illustrative model of the DIU campus · GridPilot's planner on a campus-scale demo site · simulated energy data"
 
 const MODES: CampusMode[] = ['grid-only', 'plan']
 const ANNOUNCE_DELAY_MS = 450
+/** The breakpoint (campus.css) where the building panel stacks under the 3D view. */
+const STACKED_QUERY = '(max-width: 860px)'
 
 function webglAvailable(): boolean {
   return typeof window !== 'undefined' && typeof window.WebGL2RenderingContext !== 'undefined'
@@ -39,7 +45,7 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-export default function CampusView({ plan, theme, loading = false }: CampusViewProps) {
+export default function CampusView({ plan, theme, loading = false, quality }: CampusViewProps) {
   if (!plan) {
     return <section className="campus-view campus-view--empty" aria-label="Campus view">
       <div className="campus-empty" role="status">
@@ -50,13 +56,15 @@ export default function CampusView({ plan, theme, loading = false }: CampusViewP
       <p className="campus-caption">{CAMPUS_CAPTION}</p>
     </section>
   }
-  return <CampusLive plan={plan} theme={theme} />
+  return <CampusLive plan={plan} theme={theme} quality={quality} />
 }
 
-function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dark' }) {
+function CampusLive({ plan, theme, quality: forced }: { plan: PlanResponse; theme: 'light' | 'dark'; quality?: Quality }) {
   const count = slotCount(plan)
   const reduced = useReducedMotion()
   const [webgl] = useState(webglAvailable)
+  const [detected] = useState(() => detectQuality())
+  const quality = forced ?? detected
   const [mode, setMode] = useState<CampusMode>('plan')
   const [slotState, setSlotState] = useState({ plan, slot: initialSlot(count) })
   // A new plan (another day) starts again at midday.
@@ -66,6 +74,8 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const listRefs = useRef(new Map<string, HTMLButtonElement>())
+  const stageWrap = useRef<HTMLDivElement>(null)
+  const scrollToPanel = useRef(false)
 
   const state = useMemo(() => campusSlotState(plan, slot, mode), [plan, slot, mode])
   const outages = useMemo(() => outageBlocks(plan.signals.outage.slice(0, count))
@@ -110,6 +120,15 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
     return () => window.clearTimeout(id)
   }, [state, isPlaying])
 
+  // On a stacked (phone/tablet) layout the panel sits below the 3D stage; bring it into view after a list pick.
+  useEffect(() => {
+    if (!scrollToPanel.current || !selectedId) return
+    scrollToPanel.current = false
+    if (!window.matchMedia?.(STACKED_QUERY).matches) return
+    stageWrap.current?.querySelector('.campus-panel')
+      ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
+  }, [selectedId, reduced])
+
   const select = useCallback((id: string | null) => setSelectedId(id), [])
   // Focus moves back to the building's list button when the panel is dismissed from inside it (or by Escape).
   const dismiss = useCallback((restoreFocus: boolean) => {
@@ -145,7 +164,7 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
 
     <div className="campus-layout">
       <div className="campus-main">
-        <div className="campus-stage-wrap" tabIndex={-1}>
+        <div className="campus-stage-wrap" tabIndex={-1} ref={stageWrap}>
           <div className={`campus-stage${state.outage ? ' campus-stage--outage' : ''}`}>
             <span className={`campus-stage-chip${state.outage ? ' campus-stage-chip--outage' : ''}`} aria-hidden="true">
               {state.time}{state.outage ? ' · Grid outage' : ''}
@@ -154,7 +173,7 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
               ? <SceneBoundary fallback={fallback}>
                 <Suspense fallback={<div className="campus-stage-loading">Loading the 3D campus…</div>}>
                   <CampusCanvas state={state} theme={theme} selectedId={selectedId} hoveredId={hoveredId}
-                    onSelect={select} onHover={setHoveredId} autoRotate={isPlaying && !selectedId}
+                    onSelect={select} onHover={setHoveredId} autoRotate={isPlaying && !selectedId} quality={quality}
                     className="campus-canvas" />
                 </Suspense>
               </SceneBoundary>
@@ -179,7 +198,10 @@ function CampusLive({ plan, theme }: { plan: PlanResponse; theme: 'light' | 'dar
                 <button type="button" aria-pressed={selectedId === b.id}
                   ref={(el) => { if (el) listRefs.current.set(b.id, el); else listRefs.current.delete(b.id) }}
                   className={hoveredId === b.id ? 'is-hovered' : undefined}
-                  onClick={() => setSelectedId(selectedId === b.id ? null : b.id)}
+                  onClick={() => {
+                    scrollToPanel.current = selectedId !== b.id
+                    setSelectedId(selectedId === b.id ? null : b.id)
+                  }}
                   aria-label={`${b.name}: ${STATUS_LABEL[status]}`}>
                   <span className="campus-building-name">{b.name}</span>
                   <StatusTag status={status} />
