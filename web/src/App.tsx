@@ -90,6 +90,7 @@ export default function App() {
   const [shownPlan, setShownPlan] = useState<SolvedPlan | null>(null)
   const [planFailure, setPlanFailure] = useState<PlanFailure | null>(null)
   const [demoStep, setDemoStep] = useState<number | null>(null)
+  const [askRequest, setAskRequest] = useState(() => window.location.hash === '#ask' ? 1 : 0)
   const [cloudOpen, setCloudOpen] = useState(false)
   const [cloudDemo, setCloudDemo] = useState(0)
   const cloudCooldown = useRef(0)
@@ -101,10 +102,13 @@ export default function App() {
   const selectedDay = days?.ok ? days.data.find((day) => day.date === selectedDate) : undefined
 
   useEffect(() => {
-    const syncHash = () => setTabs((previous) => {
+    const syncHash = () => {
+      if (window.location.hash === '#ask') setAskRequest((count) => count + 1)
+      setTabs((previous) => {
       const tab = hashTab()
       return { tab, visited: new Set([...previous.visited, tab]), limitsRequest: window.location.hash === '#limits' ? previous.limitsRequest + 1 : 0 }
-    })
+      })
+    }
     window.addEventListener('hashchange', syncHash)
     return () => window.removeEventListener('hashchange', syncHash)
   }, [])
@@ -246,7 +250,7 @@ export default function App() {
           </div>
         </main>
       </div>
-      <ExplainerPanel demoAsk={demoStep === 4} date={selectedDate} weight={shownPlan?.response.date === selectedDate && shownPlan.requestedWeight === weight ? shownPlan.response.weight : weight} />
+      <ExplainerPanel demoAsk={demoStep === 4} askRequest={askRequest} date={selectedDate} weight={shownPlan?.response.date === selectedDate && shownPlan.requestedWeight === weight ? shownPlan.response.weight : weight} />
       <footer className="site-footer">
         <div className="footer-inner container-wrap">
           <div className="footer-grid">
