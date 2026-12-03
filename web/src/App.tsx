@@ -25,7 +25,9 @@ const CampusView = lazy(() => import('./campus/CampusView'))
 
 type SolvedPlan = { response: PlanResponse; requestedWeight: number }
 
-function PlanPanel({ date, weight, onPlan, source, onSeeLimits }: { date: string; weight: number; onPlan: (plan: SolvedPlan) => void; source: BacktestData; onSeeLimits: () => void }) {
+type PlanFailure = { date: string; weight: number; message: string }
+
+function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits }: { date: string; weight: number; onPlan: (plan: SolvedPlan) => void; onFailure: (failure: PlanFailure | null) => void; source: BacktestData; onSeeLimits: () => void }) {
   const request = useMemo(() => ({ date, w: weight }), [date, weight])
   const [state, setState] = useState<{
     request: typeof request
@@ -40,6 +42,7 @@ function PlanPanel({ date, weight, onPlan, source, onSeeLimits }: { date: string
       void api.plan(request, controller.signal).then((result) => {
         if (!active || (!result.ok && result.error.kind === 'aborted')) return
         if (result.ok) onPlan({ response: result.data, requestedWeight: request.w })
+        onFailure(result.ok ? null : result.error.kind === 'aborted' ? null : { date: request.date, weight: request.w, message: result.error.message })
         setState((previous) => ({
           request, result,
           previousPlan: result.ok ? result.data : previous?.previousPlan ?? null,
@@ -51,7 +54,7 @@ function PlanPanel({ date, weight, onPlan, source, onSeeLimits }: { date: string
       clearTimeout(timer)
       controller.abort()
     }
-  }, [request, onPlan])
+  }, [request, onPlan, onFailure])
 
   const loading = state?.request !== request
   const plan = state?.previousPlan
@@ -85,6 +88,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState('')
   const [weight, setWeight] = useState(0.5)
   const [shownPlan, setShownPlan] = useState<SolvedPlan | null>(null)
+  const [planFailure, setPlanFailure] = useState<PlanFailure | null>(null)
   const [demoStep, setDemoStep] = useState<number | null>(null)
   const [cloudOpen, setCloudOpen] = useState(false)
   const [cloudDemo, setCloudDemo] = useState(0)
@@ -92,6 +96,8 @@ export default function App() {
   const overrideCooldown = useRef(0)
   const demoToggle = useRef<HTMLButtonElement>(null)
   const currentPlan = shownPlan?.response.date === selectedDate && shownPlan.requestedWeight === weight ? shownPlan.response : null
+  const campusError = days && !days.ok && days.error.kind !== 'aborted' ? days.error.message
+    : planFailure?.date === selectedDate && planFailure.weight === weight ? planFailure.message : undefined
   const selectedDay = days?.ok ? days.data.find((day) => day.date === selectedDate) : undefined
 
   useEffect(() => {
@@ -217,7 +223,7 @@ export default function App() {
               <WeightSlider value={weight} onChange={setWeight} />
               <button type="button" className="limits-link" onClick={() => selectTab('tradeoff')}>See the trade-off curve</button>
               {!days && <PlanSkeleton />}
-              {selectedDate && <PlanPanel date={selectedDate} weight={weight} onPlan={setShownPlan} source={backtestData} onSeeLimits={seeLimits} />}
+              {selectedDate && <PlanPanel date={selectedDate} weight={weight} onPlan={setShownPlan} onFailure={setPlanFailure} source={backtestData} onSeeLimits={seeLimits} />}
             </section>
           </div>
           <CloudEventPanel key={`cloud-${selectedDate}-${weight}-${cloudDemo}`} date={selectedDate} weight={weight} cooldown={cloudCooldown} open={cloudOpen} onOpenChange={setCloudOpen} />
@@ -225,7 +231,9 @@ export default function App() {
           </div>
           <div role="tabpanel" id="campus-panel" aria-labelledby="campus-tab" hidden={tabs.tab !== 'campus'} tabIndex={0}>
             {tabs.visited.has('campus') && <Suspense fallback={<div className="campus-loading"><p role="status" className="skeleton-status">Loading the 3D campus…</p><PlanSkeleton /></div>}>
-              <CampusView plan={currentPlan} theme={theme} loading={!days || (days.ok && days.data.length > 0 && !currentPlan)} />
+              <CampusView plan={currentPlan} theme={theme} error={campusError} dayLabel={selectedDay?.label}
+                onChangeDay={() => selectTab('plan')}
+                loading={!days || (days.ok && days.data.length > 0 && !currentPlan && !campusError)} />
             </Suspense>}
           </div>
           <div role="tabpanel" id="tradeoff-panel" aria-labelledby="tradeoff-tab" hidden={tabs.tab !== 'tradeoff'} tabIndex={0}>

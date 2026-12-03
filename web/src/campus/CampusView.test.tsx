@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlanResponse } from '../api/client'
 import { planFixture } from '../test/fixtures'
 import type { CampusCanvasProps } from './scene/CampusCanvas'
@@ -74,13 +74,14 @@ describe('CampusView', () => {
   beforeEach(() => {
     vi.stubGlobal('WebGL2RenderingContext', class {})
   })
+  afterEach(() => { vi.useRealTimers() })
 
   it('shows a loading state and an empty state without a plan, always with the honesty caption', () => {
     const { rerender } = render(<CampusView plan={null} theme="light" loading />)
     expect(screen.getByRole('status')).toHaveTextContent('Loading the day plan')
     expect(screen.getByText(/Illustrative model of the DIU campus · GridPilot's planner on a campus-scale demo site · simulated energy data/)).toBeVisible()
     rerender(<CampusView plan={null} theme="light" />)
-    expect(screen.getByText(/Choose a day to see which campus buildings have power/)).toBeInTheDocument()
+    expect(screen.getByText('No planning days available.')).toBeInTheDocument()
     expect(screen.queryByTestId('campus-canvas')).toBeNull()
   })
 
@@ -215,7 +216,80 @@ describe('CampusView', () => {
     act(() => { screen.getByRole('button', { name: 'Pause' }).click() })
     act(() => { vi.advanceTimersByTime(2000) })
     expect(Number((slider() as HTMLInputElement).value)).toBe(10)
-    vi.useRealTimers()
+  })
+
+  it('shows the plan error instead of an endless spinner, with a way back to the day picker', async () => {
+    const onChangeDay = vi.fn()
+    render(<CampusView plan={null} theme="light" loading error="Could not reach the Gridpilot AI backend." onChangeDay={onChangeDay} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not reach the Gridpilot AI backend.')
+    expect(screen.queryByText(/Loading the day plan/)).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Change day' }))
+    expect(onChangeDay).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Change day when there are no planning days', async () => {
+    const onChangeDay = vi.fn()
+    render(<CampusView plan={null} theme="light" onChangeDay={onChangeDay} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Change day' }))
+    expect(onChangeDay).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows which day and weight the view uses, and Change day hands over to the day picker', async () => {
+    const onChangeDay = vi.fn()
+    render(<CampusView plan={campusPlan()} theme="light" dayLabel="Demo day: monsoon" onChangeDay={onChangeDay} />)
+    await screen.findByTestId('campus-canvas')
+    expect(screen.getByText('2024-07-02 — Demo day: monsoon · weight 0.50')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Change day' }))
+    expect(onChangeDay).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows just the date when the day has no label', async () => {
+    await renderView()
+    expect(screen.getByText('2024-07-02 · weight 0.50')).toBeInTheDocument()
+  })
+
+  it('stops playing when the browser tab is hidden and stays paused when it returns', async () => {
+    reducedMotion(false)
+    await renderView()
+    fireEvent.change(slider(), { target: { value: '0' } })
+    vi.useFakeTimers()
+    act(() => { screen.getByRole('button', { name: 'Play the day' }).click() })
+    act(() => { vi.advanceTimersByTime(500) })
+    const before = Number((slider() as HTMLInputElement).value)
+    expect(before).toBeGreaterThan(0)
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    act(() => { vi.advanceTimersByTime(3000) })
+    expect(Number((slider() as HTMLInputElement).value)).toBe(before)
+    expect(screen.getByRole('button', { name: 'Play the day' })).toBeInTheDocument()
+    hidden.mockReturnValue(false)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    act(() => { vi.advanceTimersByTime(3000) })
+    expect(Number((slider() as HTMLInputElement).value)).toBe(before)
+    hidden.mockRestore()
+  })
+
+  it('keeps the mode and the selected building when the plan is refetched', async () => {
+    const user = userEvent.setup()
+    const { rerender } = await renderView()
+    await user.click(screen.getByRole('button', { name: 'Without GridPilot (grid only)' }))
+    await user.click(listButton(/Residential Hall East/))
+    rerender(<CampusView plan={null} theme="light" loading />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the day plan')
+    rerender(<CampusView plan={campusPlan()} theme="light" />)
+    await screen.findByTestId('campus-canvas')
+    expect(screen.getByRole('button', { name: 'Without GridPilot (grid only)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('region', { name: 'Residential Hall East' })).toBeInTheDocument()
+    expect(screen.getByTestId('campus-canvas')).toHaveAttribute('data-selected', 'hall-east')
+  })
+
+  it('returns focus to the list button when the panel closes even if the click did not focus the close button (Safari)', async () => {
+    await renderView()
+    fireEvent.click(listButton(/Residential Hall East/))
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.click(screen.getByRole('button', { name: 'Close building details' }))
+    expect(screen.queryByRole('region', { name: 'Residential Hall East' })).toBeNull()
+    await waitFor(() => expect(listButton(/Residential Hall East/)).toHaveFocus())
   })
 
   it('disables Play and auto-rotate under reduced motion', async () => {

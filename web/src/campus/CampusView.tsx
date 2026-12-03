@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PlanResponse } from '../api/client'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import BuildingPanel from './BuildingPanel'
@@ -14,6 +14,8 @@ import { STATUS_LABEL, buildingStatus } from './status'
 import {
   MODE_LABEL, announcement, initialSlot, nextSlot, outageBlocks, outageLabel, playIntervalMs,
 } from './timeline'
+import { useAnimating } from './useAnimating'
+import { SceneBoundary, webglAvailable } from './webgl'
 import './campus.css'
 
 const CampusCanvas = lazy(() => import('./scene/CampusCanvas'))
@@ -23,6 +25,12 @@ export interface CampusViewProps {
   plan: PlanResponse | null
   theme: 'light' | 'dark'
   loading?: boolean
+  /** Why there is no plan (failed request); shown instead of the loading state. */
+  error?: string
+  /** Label of the plan's day from the /days data, shown beside the date. */
+  dayLabel?: string
+  /** Opens the day picker (the dashboard's Today's plan tab). */
+  onChangeDay?: () => void
   /** Force a quality tier; by default it follows the screen width, CPU cores and memory (see perf.ts). */
   quality?: Quality
 }
@@ -34,53 +42,66 @@ const ANNOUNCE_DELAY_MS = 450
 /** The breakpoint (campus.css) where the building panel stacks under the 3D view. */
 const STACKED_QUERY = '(max-width: 860px)'
 
-function webglAvailable(): boolean {
-  return typeof window !== 'undefined' && typeof window.WebGL2RenderingContext !== 'undefined'
-}
-
-/** Falls back to the static picture if the WebGL scene fails to start (lost context, driver blocklist). */
-class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? this.props.fallback : this.props.children }
-}
-
-export default function CampusView({ plan, theme, loading = false, quality }: CampusViewProps) {
+export default function CampusView({ plan, theme, loading = false, error, dayLabel, onChangeDay, quality }: CampusViewProps) {
+  // Mode and selection live here so they survive the view being replaced while a new plan loads.
+  const [mode, setMode] = useState<CampusMode>('plan')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const changeDay = onChangeDay && <button type="button" className="campus-change-day" onClick={onChangeDay}>Change day</button>
   if (!plan) {
     return <section className="campus-view campus-view--empty" aria-label="Campus view">
-      <div className="campus-empty" role="status">
-        {loading
-          ? <><span className="campus-spinner" aria-hidden="true" />Loading the day plan…</>
-          : 'Choose a day to see which campus buildings have power, slot by slot.'}
+      <div className="campus-empty" role={error ? undefined : 'status'}>
+        {error
+          ? <p className="warning" role="alert">{error}</p>
+          : loading
+            ? <><span className="campus-spinner" aria-hidden="true" />Loading the day plan…</>
+            : 'No planning days available.'}
+        {!loading || error ? changeDay : null}
       </div>
       <p className="campus-caption">{CAMPUS_CAPTION}</p>
     </section>
   }
-  return <CampusLive plan={plan} theme={theme} quality={quality} />
+  return <CampusLive plan={plan} theme={theme} quality={quality} dayLabel={dayLabel} changeDay={changeDay}
+    mode={mode} setMode={setMode} selectedId={selectedId} setSelectedId={setSelectedId} />
 }
 
-function CampusLive({ plan, theme, quality: forced }: { plan: PlanResponse; theme: 'light' | 'dark'; quality?: Quality }) {
+interface CampusLiveProps {
+  plan: PlanResponse
+  theme: 'light' | 'dark'
+  quality?: Quality
+  dayLabel?: string
+  changeDay: ReactNode
+  mode: CampusMode
+  setMode: (mode: CampusMode) => void
+  selectedId: string | null
+  setSelectedId: (id: string | null) => void
+}
+
+function CampusLive({ plan, theme, quality: forced, dayLabel, changeDay, mode, setMode, selectedId, setSelectedId }: CampusLiveProps) {
   const count = slotCount(plan)
   const reduced = useReducedMotion()
   const [webgl] = useState(webglAvailable)
   const [detected] = useState(() => detectQuality())
   const quality = forced ?? detected
-  const [mode, setMode] = useState<CampusMode>('plan')
   const [slotState, setSlotState] = useState({ plan, slot: initialSlot(count) })
   // A new plan (another day) starts again at midday.
   const slot = slotState.plan === plan ? Math.min(slotState.slot, count - 1) : initialSlot(count)
   const setSlot = useCallback((s: number) => setSlotState({ plan, slot: s }), [plan])
   const [playing, setPlaying] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const listRefs = useRef(new Map<string, HTMLButtonElement>())
+  const view = useRef<HTMLElement>(null)
   const stageWrap = useRef<HTMLDivElement>(null)
   const scrollToPanel = useRef(false)
 
   const state = useMemo(() => campusSlotState(plan, slot, mode), [plan, slot, mode])
   const outages = useMemo(() => outageBlocks(plan.signals.outage.slice(0, count))
     .map((b) => ({ ...b, label: outageLabel(plan, b) })), [plan, count])
-  const isPlaying = playing && !reduced
+  // Playback stops when the browser tab is hidden or the view is off screen (e.g. another dashboard tab); the user presses Play again.
+  const animating = useAnimating(view, reduced)
+  const isPlaying = playing && animating
+  useEffect(() => {
+    if (!animating) setPlaying(false)
+  }, [animating])
 
   // Play: one slot per tick, stopping at the end of the day.
   useEffect(() => {
@@ -129,15 +150,22 @@ function CampusLive({ plan, theme, quality: forced }: { plan: PlanResponse; them
       ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
   }, [selectedId, reduced])
 
-  const select = useCallback((id: string | null) => setSelectedId(id), [])
-  // Focus moves back to the building's list button when the panel is dismissed from inside it (or by Escape).
+  const select = useCallback((id: string | null) => setSelectedId(id), [setSelectedId])
+  // Focus goes back to the building's list button after the panel has unmounted (Safari does not focus
+  // buttons on click, so the browser cannot be relied on to keep focus nearby).
+  const restoreFocusTo = useRef<string | null>(null)
+  useEffect(() => {
+    if (selectedId !== null || !restoreFocusTo.current) return
+    const button = listRefs.current.get(restoreFocusTo.current)
+    restoreFocusTo.current = null
+    button?.focus()
+  }, [selectedId])
   const dismiss = useCallback((restoreFocus: boolean) => {
     if (!selectedId) return
-    const button = listRefs.current.get(selectedId)
+    restoreFocusTo.current = restoreFocus ? selectedId : null
     setSelectedId(null)
-    if (restoreFocus) button?.focus()
-  }, [selectedId])
-  const close = useCallback(() => dismiss(Boolean(document.activeElement?.closest('.campus-panel'))), [dismiss])
+  }, [selectedId, setSelectedId])
+  const close = useCallback(() => dismiss(true), [dismiss])
 
   // Escape is handled on the campus view only, so it never fires while typing elsewhere (e.g. the chat box).
   const onViewKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -149,7 +177,11 @@ function CampusLive({ plan, theme, quality: forced }: { plan: PlanResponse; them
   const statusById = new Map(state.buildings.map((b) => [b.id, buildingStatus(b, state)]))
   const fallback = <CampusFallback />
 
-  return <section className="campus-view" aria-label="Campus view" onKeyDown={onViewKeyDown}>
+  return <section className="campus-view" aria-label="Campus view" onKeyDown={onViewKeyDown} ref={view}>
+    <div className="campus-daybar">
+      <p className="campus-day">{plan.date}{dayLabel ? ` — ${dayLabel}` : ''} · weight {plan.weight.toFixed(2)}</p>
+      {changeDay}
+    </div>
     <div className="campus-toolbar">
       <div className="segmented-control campus-mode" role="group" aria-label="Compare the campus">
         {MODES.map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>

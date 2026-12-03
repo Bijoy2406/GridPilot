@@ -1,10 +1,11 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { PlanResponse } from '../api/client'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { campusSlotState } from './campusState'
 import { heroStory } from './heroStory'
 import { detectQuality } from './perf'
 import { useAnimating } from './useAnimating'
+import { FALLBACK_ALT, SceneBoundary, webglAvailable } from './webgl'
 import './campus-hero.css'
 
 const CampusCanvas = lazy(() => import('./scene/CampusCanvas'))
@@ -19,19 +20,9 @@ const HONESTY = 'Illustrative model of the DIU campus · simulated energy data'
 /** How long each story step stays on screen: about 12 s for the loop. */
 const STEP_MS = 4000
 
-function webglAvailable(): boolean {
-  return typeof window !== 'undefined' && typeof window.WebGL2RenderingContext !== 'undefined'
-}
-
 function HeroImage() {
   return <img className="campus-hero-image" src="/campus-fallback.webp" width={1280} height={800} decoding="async"
-    alt="Illustrative 3D model of the DIU campus seen from the south-east: main building, mosque, football field and round halls" />
-}
-
-class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? this.props.fallback : this.props.children }
+    alt={FALLBACK_ALT} />
 }
 
 /**
@@ -70,7 +61,7 @@ export default function CampusHero({ plan, theme, className }: CampusHeroProps) 
     <div className="campus-hero-stage">
       {webgl
         ? <SceneBoundary fallback={image}>
-          <Suspense fallback={null}>
+          <Suspense fallback={image}>
             <CampusCanvas state={state} theme={theme} autoRotate={!reduced} quality={quality} className="campus-hero-canvas" />
           </Suspense>
         </SceneBoundary>

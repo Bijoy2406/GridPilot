@@ -9,7 +9,7 @@ import CampusView from './CampusView'
 import CampusCanvas from './scene/CampusCanvas'
 
 // Dev-only page (web/campus-preview.html) for looking at and screenshotting the campus view before it has a tab.
-// URL options: ?hero=1 (CampusHero full-screen),?theme=dark&loading=1&quality=low|high&bare=1 (bare: only the 3D scene at midday in plan mode, full window, no UI; used to make the fallback image). The plan is a made-up but plausible day: solar around noon, an evening
+// URL options: ?hero=1 (CampusHero full-screen), ?theme=dark&loading=1&quality=low|high&bare=1 (bare: only the 3D scene at midday in plan mode, full window, no UI; used to make the fallback image). The plan is a made-up but plausible day: solar around noon, an evening
 // grid outage (18:00-20:00) that the plan covers with the battery and the generator.
 
 const params = new URLSearchParams(window.location.search)
@@ -47,7 +47,7 @@ export default function Preview() {
   const [theme, setTheme] = useState<'light' | 'dark'>(params.get('theme') === 'dark' ? 'dark' : 'light')
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   if (params.get('hero')) {
-    // ?hero=1: the landing-page hero full-screen; The 12 s story loop runs on its own.
+    // ?hero=1: the landing-page hero full-screen; the 12 s story loop runs on its own.
     return <div style={{ width: '100vw', height: '100vh' }}><CampusHero plan={plan} theme={theme} /></div>
   }
   if (params.get('bare')) {

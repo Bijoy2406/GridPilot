@@ -5,8 +5,9 @@ import { planFixture } from '../test/fixtures'
 import type { CampusCanvasProps } from './scene/CampusCanvas'
 import CampusHero from './CampusHero'
 
+const sceneBroken = { value: false }
 vi.mock('./scene/CampusCanvas', () => ({
-  default: (props: CampusCanvasProps) => <div data-testid="campus-canvas" data-slot={props.state?.slot ?? ''}
+  default: (props: CampusCanvasProps) => sceneBroken.value ? (() => { throw new Error('webgl context failed') })() : <div data-testid="campus-canvas" data-slot={props.state?.slot ?? ''}
     data-mode={props.state?.mode ?? ''} data-auto-rotate={String(Boolean(props.autoRotate))}
     data-has-select={String(Boolean(props.onSelect))} />,
 }))
@@ -42,11 +43,21 @@ beforeEach(() => {
   Object.defineProperty(window, 'WebGL2RenderingContext', { value: class {}, configurable: true })
 })
 afterEach(() => {
+  sceneBroken.value = false
   vi.useRealTimers(); vi.restoreAllMocks()
   Reflect.deleteProperty(window, 'WebGL2RenderingContext')
 })
 
 describe('CampusHero', () => {
+  // Must stay first: React.lazy only suspends until the (mocked) chunk has resolved once in this file.
+  it('shows the static picture while the 3D chunk loads', async () => {
+    media(false)
+    render(<CampusHero plan={outagePlan()} theme="light" />)
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/campus-fallback.webp')
+    expect(await screen.findByTestId('campus-canvas')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
   it('loops daytime, grid-only outage, plan outage and back, on timers', async () => {
     media(false)
     vi.useFakeTimers()
@@ -123,5 +134,17 @@ describe('CampusHero', () => {
     expect(screen.getAllByText(/GridPilot/).length).toBeGreaterThan(0)
     expect(screen.getByText(HONESTY)).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('falls back to the static picture when the 3D scene throws', async () => {
+    media(false)
+    sceneBroken.value = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<CampusHero plan={outagePlan()} theme="light" />)
+    await screen.findByRole('img')
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/campus-fallback.webp')
+    expect(screen.queryByTestId('campus-canvas')).toBeNull()
+    expect(screen.getByText(HONESTY)).toBeInTheDocument()
   })
 })

@@ -232,3 +232,13 @@
   .campus-panel, .campus-spinner { animation: none; }
   .campus-stage { transition: none; }
 }
+
+/* ---------- Day context ---------- */
+.campus-daybar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.campus-day { margin: 0; font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.campus-change-day {
+  font: inherit; font-size: 0.86rem; padding: 0.45rem 0.9rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--campus-line); background: transparent; color: inherit;
+}
+.campus-change-day:hover { border-color: currentColor; }
+.campus-empty { flex-wrap: wrap; }

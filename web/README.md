@@ -55,6 +55,32 @@ npm run build
 require the backend. `npm run build` checks TypeScript and creates `dist/`. `npm run preview` serves that
 production build locally. `node_modules/`, `dist/` and local environment files are ignored by Git.
 
+## Campus 3D view
+
+The **Campus 3D** tab (`#campus`) shows a stylised 3D model of the Daffodil International University campus built
+with React Three Fiber. Each building lights up by its power source (grid, solar, battery, generator) or goes dark
+for the selected day's 15-minute plan. A timeline slider and "Play the day" step through the 96 slots; click a
+building (or pick it from the list) for its status, load and source split. The header names the day and weight
+the view uses; "Change day" opens the Today's plan tab, which has the day picker.
+
+- **Grid-only vs plan toggle:** "Without GridPilot (grid only)" turns every building dark during outage slots;
+  "With GridPilot plan" keeps them lit from the battery, generator and solar exactly as the plan supplies. The mode
+  and selected building survive a plan reload.
+- **Illustrative model, simulated data:** building footprints and floor counts are our own estimates traced from
+  public imagery, and no Google imagery or DIU logo is shipped. Per-building data is derived from the site plan
+  (`/plan` arrays): each building takes a fixed share of the site base load and HVAC, and all buildings share the
+  site's supply mix. The energy data is the same simulated site as the rest of the dashboard.
+- **Where the data lives:** `src/campus/campus.json` (footprints, heights, load shares, ground features) is
+  validated by `campusData.ts`; `campusState.ts` turns a plan slot into per-building states.
+- **Fallback and preferences:** without WebGL, or if the scene fails to start, the view shows the static
+  `public/campus-fallback.webp` next to the building list. Reduced motion disables Play and auto-rotate; playback
+  also pauses when the browser tab or the campus tab is hidden. The 3D code is a separate lazy chunk.
+- **Dev preview:** with `npm run dev`, open `/campus-preview.html` (not part of the production build). Options:
+  `?hero=1` (the landing-page hero), `?bare=1` (only the 3D scene at midday, full window; used to regenerate the
+  fallback image), `?quality=low|high`, `?theme=dark`, `?loading=1`.
+- **Known limitation:** a WebGL context lost while the page is open is not detected; the canvas freezes instead
+  of switching to the fallback image.
+
 ## API contract and client
 
 [The API guide](../docs/api.md) describes the backend. `npm run gen:api` reads `../docs/openapi.json` and writes

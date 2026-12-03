@@ -18,7 +18,7 @@ export function pickHandlers(id: string, interaction: Interaction) {
     },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation()
-      document.body.style.cursor = 'pointer'
+      if (onSelect) document.body.style.cursor = 'pointer' // nothing to click in the hero
       onHover?.(id)
     },
     onPointerOut: (e: ThreeEvent<PointerEvent>) => {

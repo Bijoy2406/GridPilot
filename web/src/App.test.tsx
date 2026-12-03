@@ -7,8 +7,11 @@ import { backtestDaysFixture } from './test/backtestFixture'
 
 // The real view is lazy and pulls in three.js; jsdom never imports it.
 vi.mock('./campus/CampusView', () => ({
-  default: (props: { plan: { date: string } | null; theme: string; loading?: boolean }) =>
-    <div data-testid="campus-stub" data-date={props.plan?.date ?? ''} data-theme={props.theme} data-loading={String(Boolean(props.loading))} />,
+  default: (props: { plan: { date: string } | null; theme: string; loading?: boolean; error?: string; dayLabel?: string; onChangeDay?: () => void }) =>
+    <div data-testid="campus-stub" data-date={props.plan?.date ?? ''} data-theme={props.theme} data-loading={String(Boolean(props.loading))}
+      data-error={props.error ?? ''} data-day-label={props.dayLabel ?? ''}>
+      <button type="button" onClick={props.onChangeDay}>stub: change day</button>
+    </div>,
 }))
 
 function json(body: unknown, status = 200) {
@@ -506,5 +509,31 @@ describe('campus tab', () => {
     await waitFor(() => expect(screen.getByTestId('campus-stub')).not.toHaveAttribute('data-theme', before!))
     fireEvent.click(screen.getByRole('tab', { name: "Today's plan" }))
     expect(screen.getByTestId('campus-stub')).toBeInTheDocument()
+  })
+
+  it('passes the day label and lets the view switch to the Today\'s plan tab to change day', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByText('152,703')
+    fireEvent.click(screen.getByRole('tab', { name: 'Campus 3D' }))
+    const stub = await screen.findByTestId('campus-stub')
+    expect(stub).toHaveAttribute('data-day-label', 'Demo day: monsoon')
+    fireEvent.click(screen.getByRole('button', { name: 'stub: change day' }))
+    expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveAttribute('aria-selected', 'true')
+    expect(window.location.hash).toBe('')
+  })
+
+  it('passes a failed /plan request to the view as an error instead of leaving it loading', async () => {
+    window.history.replaceState(null, '', '/#campus')
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/backtest/days')) return json(backtestDaysFixture())
+      if (url.endsWith('/days')) return json(days)
+      if (url.endsWith('/plan')) return json({ detail: { code: 'boom', message: 'Plan service is down.' } }, 500)
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('campus-stub')).toHaveAttribute('data-error', expect.stringMatching(/\S/)))
+    expect(screen.getByTestId('campus-stub')).toHaveAttribute('data-loading', 'false')
   })
 })

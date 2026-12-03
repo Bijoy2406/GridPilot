@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHoverGate } from './picking'
+import { createHoverGate, pickHandlers } from './picking'
 
 describe('hover gate', () => {
   beforeEach(() => { vi.useFakeTimers() })
@@ -36,5 +36,18 @@ describe('hover gate', () => {
     gate.dispose()
     vi.advanceTimersByTime(200)
     expect(emit.mock.calls).toEqual([['a'], ['b']])
+  })
+})
+
+describe('pick handlers cursor', () => {
+  const over = { stopPropagation() {} } as never
+  afterEach(() => { document.body.style.cursor = '' })
+
+  it('shows a pointer cursor only when the building can be selected', () => {
+    pickHandlers('mosque', { selectedId: null, hoveredId: null, onSelect: vi.fn() }).onPointerOver(over)
+    expect(document.body.style.cursor).toBe('pointer')
+    document.body.style.cursor = ''
+    pickHandlers('mosque', { selectedId: null, hoveredId: null }).onPointerOver(over)
+    expect(document.body.style.cursor).toBe('')
   })
 })
