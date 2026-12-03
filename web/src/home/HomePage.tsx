@@ -29,11 +29,17 @@ export default function HomePage() {
   const [current, setCurrent] = useState(0)
   const root = useRef<HTMLElement>(null)
   const animate = !reduced && typeof IntersectionObserver !== 'undefined'
+  // While a key or dot press is scrolling, the target stays current; the observer must not flicker through the sections in between.
+  const navigating = useRef(false)
+  const settle = useRef<number | undefined>(undefined)
 
   const sectionAt = (index: number) => root.current?.querySelectorAll<HTMLElement>(':scope > section')[index]
 
   const go = useCallback((index: number) => {
     setCurrent(index)
+    navigating.current = true
+    window.clearTimeout(settle.current)
+    settle.current = window.setTimeout(() => { navigating.current = false }, reduced ? 100 : 900)
     const target = sectionAt(index)
     target?.setAttribute('data-seen', '')
     target?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
@@ -43,12 +49,13 @@ export default function HomePage() {
 
   // The section crossing the middle of the screen is the current one; a section once seen stays revealed (fade-in).
   useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined
     const sections = Array.from(root.current?.querySelectorAll<HTMLElement>(':scope > section') ?? [])
     const center = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
         const index = sections.indexOf(entry.target as HTMLElement)
-        if (index >= 0) setCurrent(index)
+        if (index >= 0 && !navigating.current) setCurrent(index)
       }
     }, { rootMargin: '-45% 0px -45% 0px' })
     const reveal = new IntersectionObserver((entries) => {
@@ -58,7 +65,7 @@ export default function HomePage() {
       }
     }, { threshold: 0.15 })
     sections.forEach((section) => { center.observe(section); reveal.observe(section) })
-    return () => { center.disconnect(); reveal.disconnect() }
+    return () => { center.disconnect(); reveal.disconnect(); window.clearTimeout(settle.current) }
   }, [])
 
   const next = useCallback(() => go(1), [go])

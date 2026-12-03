@@ -16,9 +16,3 @@ export function LiveValue({ status, value, className }: { status: HomeData['stat
   }
   return <span className={className}>{value}</span>
 }
-
-export interface SectionProps {
-  id: string
-  headingId: string
-  data: HomeData
-}

@@ -105,8 +105,8 @@ export default function App() {
     const syncHash = () => {
       if (window.location.hash === '#ask') setAskRequest((count) => count + 1)
       setTabs((previous) => {
-      const tab = hashTab()
-      return { tab, visited: new Set([...previous.visited, tab]), limitsRequest: window.location.hash === '#limits' ? previous.limitsRequest + 1 : 0 }
+        const tab = hashTab()
+        return { tab, visited: new Set([...previous.visited, tab]), limitsRequest: window.location.hash === '#limits' ? previous.limitsRequest + 1 : 0 }
       })
     }
     window.addEventListener('hashchange', syncHash)

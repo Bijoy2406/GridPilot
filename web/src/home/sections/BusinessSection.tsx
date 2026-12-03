@@ -13,7 +13,7 @@ export default function BusinessSection({ id, headingId }: { id: string; heading
       <header className="home-head home-reveal">
         <p className="home-kicker">04 · Business</p>
         <h2 id={headingId} className="home-title">Business model</h2>
-        <p className="home-sub">Software sold per site — the customer can pay only from money saved.</p>
+        <p className="home-sub">Software sold per site — and with the savings-share option, the customer pays only from money saved.</p>
       </header>
       <ul className="home-cards home-cards--4">
         {CARDS.map(({ icon: Icon, title, text }) => <li key={title} className="home-card home-reveal">

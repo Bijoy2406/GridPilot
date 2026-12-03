@@ -1,6 +1,6 @@
 import { ArrowRight, MessageCircleQuestion } from 'lucide-react'
 
-export const HONESTY = 'Simulated factory data · historical replay · illustrative model of the DIU campus'
+const HONESTY = 'Simulated factory data · historical replay · illustrative model of the DIU campus'
 
 export default function CloseSection({ id, headingId }: { id: string; headingId: string }) {
   return <section id={id} className="home-section home-close" aria-labelledby={headingId}>

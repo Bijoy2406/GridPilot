@@ -1,8 +1,8 @@
 import type { ComparisonFact } from '../homeFacts'
 import { LiveValue } from './LiveValue'
-import type { SectionProps } from './LiveValue'
+import type { SectionProps } from './types'
 
-/** Friendly names for the backend's baseline rules; the backend name stays available as a tooltip. */
+/** Friendly names for the backend's baseline rules; the dashboard name stays available as a tooltip. */
 const FRIENDLY: Record<string, string> = {
   'solar-first / charge-on-arrival rule': "Today's fixed rules (solar first)",
   'simple time-of-use rule': 'A simple cheap-hours timer',
@@ -65,7 +65,7 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
               <thead><tr><th scope="col"><span className="home-sr-only">Rule</span></th><th scope="col">Energy cost</th><th scope="col">CO₂</th></tr></thead>
               <tbody>
                 {rows.map((row) => <tr key={row.baseline}>
-                  <th scope="row" title={`Backend name: ${row.baseline}`}>{friendly(row.baseline)}</th>
+                  <th scope="row" title={`Called “${row.baseline}” in the dashboard`}>{friendly(row.baseline)}</th>
                   <td data-label="Energy cost"><Change fact={row.cost} kind="cost" /></td>
                   <td data-label="CO₂"><Change fact={row.co2} kind="co2" /></td>
                 </tr>)}

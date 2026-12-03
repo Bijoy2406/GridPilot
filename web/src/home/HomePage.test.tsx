@@ -7,6 +7,7 @@ import { planFixture } from '../test/fixtures'
 import { homeFacts } from './homeFacts'
 import type { HomeData } from './useHomeData'
 import HomePage from './HomePage'
+import { peakWindow } from './sections/peakWindow'
 
 const data: { value: HomeData } = { value: { status: 'loading', plan: null, facts: null, error: null } }
 vi.mock('./useHomeData', () => ({ HOME_WEIGHT: 0.5, useHomeData: () => data.value }))
@@ -99,6 +100,41 @@ describe('HomePage', () => {
     expect(await screen.findByTestId('campus-hero')).toBeInTheDocument()
   })
 
+  it('shows skeletons and no numbers while loading', () => {
+    data.value = { status: 'loading', plan: null, facts: null, error: null }
+    render(<HomePage />)
+    expect(document.querySelectorAll('.home-skeleton').length).toBeGreaterThanOrEqual(5)
+    expect(screen.queryByText('Live data unavailable')).not.toBeInTheDocument()
+    expect(proof().textContent ?? '').not.toMatch(/\d+ of \d+|%|BDT|\d,\d/)
+    expect(document.body.textContent).not.toMatch(/\d\d:\d\d/)
+  })
+
+  it('keeps day facts when only the year replay is unavailable', () => {
+    const plan = outagePlan()
+    const facts = homeFacts(plan, null, 'Demo day: monsoon')
+    data.value = { status: 'ready', plan, facts, error: null }
+    render(<HomePage />)
+    const box = within(proof())
+    const powered = facts!.buildingsPoweredInOutage!
+    expect(box.getByText(`${powered.plan} of ${powered.total}`)).toBeInTheDocument()
+    expect(box.getByText(facts!.dayCostBdt)).toBeInTheDocument()
+    expect(box.getAllByText('Live data unavailable')).toHaveLength(1)
+    expect(box.queryByRole('table')).not.toBeInTheDocument()
+    expect(box.queryByText(/%/)).not.toBeInTheDocument()
+  })
+
+  it('renders without IntersectionObserver', () => {
+    const original = globalThis.IntersectionObserver
+    Reflect.deleteProperty(globalThis, 'IntersectionObserver')
+    try {
+      render(<HomePage />)
+      expect(document.querySelector('.home')).not.toHaveClass('home--motion')
+      expect(sections()).toHaveLength(6)
+    } finally {
+      Object.defineProperty(globalThis, 'IntersectionObserver', { configurable: true, writable: true, value: original })
+    }
+  })
+
   it('dashboard buttons link to /dashboard', () => {
     render(<HomePage />)
     const links = screen.getAllByRole('link', { name: /dashboard/i })
@@ -143,5 +179,21 @@ describe('HomePage', () => {
       }
       unmount()
     }
+  })
+})
+
+describe('peakWindow', () => {
+  it('returns the highest-tariff window from the plan', () => {
+    expect(peakWindow(outagePlan())).toBe('17:00–23:00')
+  })
+
+  it('returns null without a plan', () => {
+    expect(peakWindow(null)).toBeNull()
+  })
+
+  it('returns null when the tariff is flat', () => {
+    const base = planFixture()
+    const flat = { ...base, signals: { ...base.signals, tariff_bdt_per_kwh: base.signals.tariff_bdt_per_kwh.map(() => 8) } }
+    expect(peakWindow(flat)).toBeNull()
   })
 })

@@ -1,18 +1,8 @@
 import { useMemo } from 'react'
 import { Clock, Fuel, ZapOff } from 'lucide-react'
-import type { PlanResponse } from '../../api/client'
-import { buildScheduleRows, outageBlocks, peakSlots } from '../../chart/scheduleData'
 import { LiveValue } from './LiveValue'
-import type { SectionProps } from './LiveValue'
-
-/** The plan's highest-tariff windows, found the same way the dashboard's schedule chart shades them. */
-function peakWindow(plan: PlanResponse | null): string | null {
-  if (!plan) return null
-  const rows = buildScheduleRows(plan)
-  const peak = new Set(peakSlots(rows).map((row) => row.time))
-  const blocks = outageBlocks(rows.map((row) => ({ ...row, outage: peak.has(row.time) })))
-  return blocks.length ? blocks.map(([from, to]) => `${from}–${to}`).join(', ') : null
-}
+import { peakWindow } from './peakWindow'
+import type { SectionProps } from './types'
 
 export default function ProblemSection({ id, headingId, data }: SectionProps) {
   const peak = useMemo(() => peakWindow(data.plan), [data.plan])
@@ -36,7 +26,7 @@ export default function ProblemSection({ id, headingId, data }: SectionProps) {
           <span className="home-icon home-icon--amber"><Clock aria-hidden="true" /></span>
           <h3>Expensive peak hours</h3>
           <p>Grid power costs the most in the evening, exactly when the factory still needs it.</p>
-          <p className="home-card-fact"><span className="home-card-label">Demo day peak price</span>
+          <p className="home-card-fact"><span className="home-card-label">Peak-price hours</span>
             <LiveValue status={status} value={status === 'ready' ? peak : null} className="home-card-value" /></p>
         </li>
         <li className="home-card home-reveal">

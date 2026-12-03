@@ -55,6 +55,31 @@ npm run build
 require the backend. `npm run build` checks TypeScript and creates `dist/`. `npm run preview` serves that
 production build locally. `node_modules/`, `dist/` and local environment files are ignored by Git.
 
+## Home page and routes
+
+`/` is a six-section pitch page for judges (problem, what GridPilot does, proof, business model, live demo link),
+written in plain language. `/dashboard` is the full dashboard (Today's plan, Campus 3D, trade-off, backtest,
+limits, and the AI chat).
+
+| Route | Shows |
+| --- | --- |
+| `/` | Home page |
+| `/dashboard` | Dashboard |
+| `/#campus`, `/#tradeoff`, `/#backtest`, `/#limits` | Old links; redirect to `/dashboard#…` |
+| `/dashboard#ask` | Dashboard with the AI chat open ("Ask the AI why" on the home page) |
+
+- **Presenter keys:** Arrow Right/Down, Page Down and Space go to the next section; Arrow Left/Up and Page Up go
+  back; Home and End jump to the first and last. Keys are ignored while typing and with Ctrl, Cmd or Alt held.
+  The dots on the right do the same.
+- **Data sources:** every number on the home page comes from the backend through `src/home/homeFacts.ts`: the demo
+  day's `/plan` (outage and peak windows, buildings powered, day cost, CO2 and generator hours) and the year
+  replay's `/backtest` (cost and CO2 against each baseline), with the day picked from `/days`. Nothing is
+  hard-coded. While loading each slot shows a skeleton; if the backend is down it says "Live data unavailable"
+  and shows no number. If only `/backtest` fails, the day facts stay and the year table says unavailable.
+- **Honest direction:** a worse result is shown as "higher", never rounded into a win.
+- **Accessibility:** reduced motion turns off smooth scrolling and fade-ins; without WebGL the hero shows a still
+  campus image. The 3D code stays a separate lazy chunk.
+
 ## Campus 3D view
 
 The **Campus 3D** tab (`#campus`) shows a stylised 3D model of the Daffodil International University campus built
