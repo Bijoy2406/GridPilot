@@ -6,7 +6,7 @@ import { campusSlotState } from '../campus/campusState'
 import { formatBdt, formatHours, formatKg } from '../formatting'
 import { backtestFixture } from '../test/backtestFixture'
 import { planFixture } from '../test/fixtures'
-import { homeFacts } from './homeFacts'
+import { formatPeriod, homeFacts, replayYear } from './homeFacts'
 
 const report = () => backtestFixture() as unknown as Report
 const withOutage = (slots: number[]): PlanResponse => {
@@ -54,7 +54,8 @@ describe('homeFacts', () => {
     expect(cost.map((c) => c.direction)).toEqual(['lower', 'lower'])
     expect(cost[0].text).toBe('20.0 % lower than the solar-first / charge-on-arrival rule')
     expect(facts.yearCostVsBaseline).toHaveLength(baselines.length)
-    expect(facts.backtestPeriod).toBe('2024-01-01 to 2024-12-31')
+    expect(facts.backtestPeriod).toBe('every day of 2024')
+    expect(facts.backtestYear).toBe('2024')
   })
 
   it('reports a result that rounds to 0.0 as the same', () => {
@@ -69,6 +70,20 @@ describe('homeFacts', () => {
     expect(facts.yearCostVsBaseline).toEqual([])
     expect(facts.yearCo2VsBaseline).toEqual([])
     expect(facts.backtestPeriod).toBeNull()
+  })
+
+  it('year table uses the weight the home page plan is shown at, not the headline weight', () => {
+    const r = report()
+    r.headline.weight = 0.9
+    expect(homeFacts(planFixture(), r, 'day')!.yearCostVsBaseline).toHaveLength(baselines.length)
+  })
+
+  it('formats the replay period in friendly form', () => {
+    expect(formatPeriod('2024-01-01', '2024-12-31')).toBe('every day of 2024')
+    expect(formatPeriod('2024-03-05', '2024-12-31')).toBe('5 Mar 2024 – 31 Dec 2024')
+    expect(formatPeriod('2024-01-01', '2025-06-30')).toBe('1 Jan 2024 – 30 Jun 2025')
+    expect(replayYear('2024-01-01', '2024-12-31')).toBe('2024')
+    expect(replayYear('2024-01-01', '2025-06-30')).toBe('2024–2025')
   })
 
   it('null plan gives null', () => {

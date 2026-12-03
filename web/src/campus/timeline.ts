@@ -7,8 +7,8 @@ import { poweredCount } from './status'
 export const PLAY_DURATION_MS = 16000
 
 export const MODE_LABEL: Record<CampusMode, string> = {
-  'grid-only': 'Without GridPilot (grid only)',
-  plan: 'With GridPilot plan',
+  'grid-only': 'Without Gridpilot AI (grid only)',
+  plan: 'With Gridpilot AI plan',
 }
 
 export function playIntervalMs(slots: number, totalMs = PLAY_DURATION_MS): number {

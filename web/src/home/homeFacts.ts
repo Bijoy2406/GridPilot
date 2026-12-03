@@ -4,6 +4,7 @@ import type { Report } from '../backtest/data'
 import { campusSlotState, slotCount } from '../campus/campusState'
 import { outageBlocks, outageLabel } from '../campus/timeline'
 import { formatBdt, formatHours, formatKg, formatPercent } from '../formatting'
+import { HOME_WEIGHT } from './homeWeight'
 
 export interface ComparisonFact {
   baseline: string
@@ -21,7 +22,10 @@ export interface HomeFacts {
   generatorHours: string
   yearCostVsBaseline: ComparisonFact[]
   yearCo2VsBaseline: ComparisonFact[]
+  /** Friendly period, e.g. "every day of 2024" or "1 Jan 2024 – 31 Dec 2024". */
   backtestPeriod: string | null
+  /** Year (or year range) of the replay, e.g. "2024". */
+  backtestYear: string | null
 }
 
 /** `saved` is the backend's "saved vs baseline" percent: positive = lower than the baseline. */
@@ -36,7 +40,7 @@ function comparisonFact(baseline: string, saved: number): ComparisonFact {
 
 function comparisons(report: Report | null, field: 'cost_saved_pct' | 'co2_saved_pct'): ComparisonFact[] {
   if (!report) return []
-  const summary = report.summary.by_weight[String(report.headline.weight)]
+  const summary = report.summary.by_weight[String(HOME_WEIGHT)]
   if (!summary) return []
   const facts: ComparisonFact[] = []
   for (const key of baselines) {
@@ -45,6 +49,31 @@ function comparisons(report: Report | null, field: 'cost_saved_pct' | 'co2_saved
     facts.push(comparisonFact(report.headline.baseline_names[key] ?? key, saved))
   }
   return facts
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function parts(iso: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return match ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) } : null
+}
+
+/** Year of the replay: "2024", or "2024–2025" when it spans several years. */
+export function replayYear(first: string, last: string): string | null {
+  const a = parts(first)
+  const b = parts(last)
+  if (!a || !b) return null
+  return a.year === b.year ? String(a.year) : `${a.year}–${b.year}`
+}
+
+/** Friendly period: "every day of 2024" for a full calendar year, otherwise "1 Jan 2024 – 31 Dec 2024". */
+export function formatPeriod(first: string, last: string): string {
+  const a = parts(first)
+  const b = parts(last)
+  if (!a || !b) return `${first} to ${last}`
+  if (a.year === b.year && a.month === 1 && a.day === 1 && b.month === 12 && b.day === 31) return `every day of ${a.year}`
+  const label = (p: NonNullable<typeof a>) => `${p.day} ${MONTHS[p.month - 1]} ${p.year}`
+  return `${label(a)} – ${label(b)}`
 }
 
 function poweredAt(plan: PlanResponse, slot: number, mode: 'plan' | 'grid-only') {
@@ -69,6 +98,7 @@ export function homeFacts(plan: PlanResponse | null, backtest: Report | null, da
     generatorHours: formatHours(totals.generator_hours),
     yearCostVsBaseline: comparisons(backtest, 'cost_saved_pct'),
     yearCo2VsBaseline: comparisons(backtest, 'co2_saved_pct'),
-    backtestPeriod: backtest ? `${backtest.config.first_day} to ${backtest.config.last_day}` : null,
+    backtestPeriod: backtest ? formatPeriod(backtest.config.first_day, backtest.config.last_day) : null,
+    backtestYear: backtest ? replayYear(backtest.config.first_day, backtest.config.last_day) : null,
   }
 }

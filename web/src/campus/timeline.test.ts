@@ -45,8 +45,8 @@ describe('campus timeline helpers', () => {
     const outage = [...base.signals.outage]
     outage[72] = true
     const plan = { ...base, signals: { ...base.signals, outage } }
-    expect(announcement(campusSlotState(plan, 48, 'plan'))).toBe('12:00, with GridPilot plan: 16 of 16 buildings powered.')
+    expect(announcement(campusSlotState(plan, 48, 'plan'))).toBe('12:00, with Gridpilot AI plan: 16 of 16 buildings powered.')
     expect(announcement(campusSlotState(plan, 72, 'grid-only')))
-      .toBe('18:00, grid outage, without GridPilot (grid only): 0 of 16 buildings powered.')
+      .toBe('18:00, grid outage, without Gridpilot AI (grid only): 0 of 16 buildings powered.')
   })
 })

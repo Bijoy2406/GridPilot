@@ -33,3 +33,16 @@ it('ignores modified keys and prevents default scrolling on handled keys', () =>
   expect(go).not.toHaveBeenCalled()
   expect(fireEvent.keyDown(window, { key: ' ' })).toBe(false)
 })
+
+it('Space on a focused button is ignored', () => {
+  const go = vi.fn()
+  renderHook(() => usePresenterKeys(5, go, 1))
+  const { container } = render(<div><button>b</button><a href="/x">a</a><span role="button" tabIndex={0}>r</span></div>)
+  for (const el of container.querySelectorAll('button,a,[role="button"]')) {
+    expect(fireEvent.keyDown(el, { key: ' ' })).toBe(true)
+    fireEvent.keyDown(el, { key: 'Enter' })
+  }
+  expect(go).not.toHaveBeenCalled()
+  fireEvent.keyDown(container.querySelector('button')!, { key: 'ArrowRight' })
+  expect(go).toHaveBeenCalledWith(2)
+})

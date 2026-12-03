@@ -27,7 +27,7 @@ describe('heroStory', () => {
     const plan = planWith([72, 73, 74])
     const steps = heroStory(plan)
     expect(steps.map((s) => [s.slot, s.mode])).toEqual([[48, 'plan'], [72, 'grid-only'], [72, 'plan']])
-    expect(steps[1].caption).toBe('Grid outage — without GridPilot')
+    expect(steps[1].caption).toBe('Grid outage — without Gridpilot AI')
   })
 
   it('uses real powered counts from campusSlotState in the last caption', () => {
@@ -37,12 +37,12 @@ describe('heroStory', () => {
     const dark = campusSlotState(plan, 72, 'grid-only').buildings.filter((b) => b.powered).length
     expect(dark).toBe(0)
     expect(lit).toBe(16)
-    expect(steps[2].caption).toBe('With GridPilot: battery and generator keep 16 of 16 buildings powered')
+    expect(steps[2].caption).toBe('With Gridpilot AI: battery and generator keep 16 of 16 buildings powered')
   })
 
   it('names only the sources the plan actually uses', () => {
-    expect(heroStory(planWith([72], 90, 0))[2].caption).toBe('With GridPilot: battery keeps 16 of 16 buildings powered')
-    expect(heroStory(planWith([72], 0, 30))[2].caption).toBe('With GridPilot: generator keeps 16 of 16 buildings powered')
+    expect(heroStory(planWith([72], 90, 0))[2].caption).toBe('With Gridpilot AI: battery keeps 16 of 16 buildings powered')
+    expect(heroStory(planWith([72], 0, 30))[2].caption).toBe('With Gridpilot AI: generator keeps 16 of 16 buildings powered')
   })
 
   it('reports a lower count when the plan cannot supply the outage', () => {

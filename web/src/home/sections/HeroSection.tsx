@@ -20,7 +20,7 @@ export default function HeroSection({ id, headingId, plan, theme, onNext }: Prop
         <span className="home-hero-line"><span className="home-hero-accent">Cut the energy bill.</span></span>
       </h1>
       <p className="home-hero-lede">
-        GridPilot's AI plans solar, battery and generator for tomorrow — so outages don't stop work and every taka is spent wisely.
+        Gridpilot AI plans solar, battery and generator for tomorrow — so outages don't stop work and every taka is spent wisely.
       </p>
       <div className="home-actions">
         <a className="home-button home-button--primary" href="/dashboard">

@@ -11,7 +11,7 @@ export default function SolutionSection({ id, headingId }: { id: string; heading
     <div className="home-inner">
       <header className="home-head home-reveal">
         <p className="home-kicker">02 · The solution</p>
-        <h2 id={headingId} className="home-title">What GridPilot does</h2>
+        <h2 id={headingId} className="home-title">What Gridpilot AI does</h2>
         <p className="home-sub">An AI plan for tomorrow, in three steps.</p>
       </header>
       <ol className="home-steps">

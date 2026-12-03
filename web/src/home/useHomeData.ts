@@ -4,10 +4,10 @@ import type { PlanResponse } from '../api/client'
 import { createBacktestData } from '../backtest/data'
 import type { Report } from '../backtest/data'
 import { homeFacts } from './homeFacts'
+import { HOME_WEIGHT } from './homeWeight'
 import type { HomeFacts } from './homeFacts'
 
-/** The plan the dashboard opens with (App.tsx starts its weight state at 0.5). */
-export const HOME_WEIGHT = 0.5
+export { HOME_WEIGHT }
 
 export interface HomeData {
   status: 'loading' | 'ready' | 'error'

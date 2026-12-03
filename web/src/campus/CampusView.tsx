@@ -35,7 +35,7 @@ export interface CampusViewProps {
   quality?: Quality
 }
 
-const CAMPUS_CAPTION = "Illustrative model of the DIU campus · GridPilot's planner on a campus-scale demo site · simulated energy data"
+const CAMPUS_CAPTION = "Illustrative model of the DIU campus · Gridpilot AI's planner on a campus-scale demo site · simulated energy data"
 
 const MODES: CampusMode[] = ['grid-only', 'plan']
 const ANNOUNCE_DELAY_MS = 450

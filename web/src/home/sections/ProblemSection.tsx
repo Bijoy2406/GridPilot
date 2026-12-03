@@ -12,12 +12,12 @@ export default function ProblemSection({ id, headingId, data }: SectionProps) {
       <header className="home-head home-reveal">
         <p className="home-kicker">01 · The problem</p>
         <h2 id={headingId} className="home-title">The problem: power cuts and peak prices</h2>
-        <p className="home-sub">A factory in Dhaka loses power and money every day — and today it is run by fixed rules.</p>
+        <p className="home-sub">A factory in Dhaka loses power and money on many days — and today it is run by fixed rules.</p>
       </header>
       <ul className="home-cards home-cards--3">
         <li className="home-card home-reveal">
           <span className="home-icon home-icon--orange"><ZapOff aria-hidden="true" /></span>
-          <h3>Daily load-shedding</h3>
+          <h3>Frequent load-shedding</h3>
           <p>The grid cuts out for hours and work stops.</p>
           <p className="home-card-fact"><span className="home-card-label">Demo day outage</span>
             <LiveValue status={status} value={facts?.outageWindow} className="home-card-value" /></p>

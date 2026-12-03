@@ -28,8 +28,8 @@ function outagePlan(): PlanResponse {
 }
 
 const HONESTY = 'Illustrative model of the DIU campus · simulated energy data'
-const DARK = 'Grid outage — without GridPilot'
-const LIT = 'With GridPilot: battery and generator keep 16 of 16 buildings powered'
+const DARK = 'Grid outage — without Gridpilot AI'
+const LIT = 'With Gridpilot AI: battery and generator keep 16 of 16 buildings powered'
 const live = () => document.querySelector('[aria-live="polite"]') as HTMLElement
 
 function media(reduced: boolean) {
@@ -131,7 +131,7 @@ describe('CampusHero', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(20000) })
     const canvas = screen.getByTestId('campus-canvas')
     expect(canvas.dataset.slot).toBe('')
-    expect(screen.getAllByText(/GridPilot/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Gridpilot AI/).length).toBeGreaterThan(0)
     expect(screen.getByText(HONESTY)).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
   })

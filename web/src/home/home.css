@@ -1,4 +1,4 @@
-/* GridPilot home page: six full-screen "slides" for the 3-minute pitch. Uses the app's navy + solar tokens. */
+/* Gridpilot AI home page: six full-screen "slides" for the 3-minute pitch. Uses the app's navy + solar tokens. */
 
 html:has(.home) { scroll-snap-type: y mandatory; }
 @media (max-width: 640px), (max-height: 560px) {

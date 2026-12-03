@@ -16,7 +16,7 @@ import './home.css'
 const SECTIONS = [
   { id: 'home', label: 'Start' },
   { id: 'problem', label: 'The problem' },
-  { id: 'solution', label: 'What GridPilot does' },
+  { id: 'solution', label: 'What Gridpilot AI does' },
   { id: 'proof', label: 'The proof' },
   { id: 'business', label: 'Business model' },
   { id: 'live', label: 'See it live' },
@@ -46,6 +46,8 @@ export default function HomePage() {
   }, [reduced])
 
   usePresenterKeys(SECTIONS.length, go, current)
+
+  useEffect(() => { document.title = 'Gridpilot AI' }, [])
 
   // The section crossing the middle of the screen is the current one; a section once seen stays revealed (fade-in).
   useEffect(() => {

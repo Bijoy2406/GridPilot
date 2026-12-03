@@ -6,8 +6,8 @@ import { initialSlot } from './timeline'
 /** One frame of the landing-page story. `slot` is null when there is no plan (neutral scene). */
 export interface HeroStep { slot: number | null; mode: CampusMode; caption: string; outage: boolean }
 
-export const NEUTRAL_CAPTION = "GridPilot's planner schedules solar, battery, grid and generator for a campus-scale site"
-export const DARK_CAPTION = 'Grid outage — without GridPilot'
+export const NEUTRAL_CAPTION = "Gridpilot AI's planner schedules solar, battery, grid and generator for a campus-scale site"
+export const DARK_CAPTION = 'Grid outage — without Gridpilot AI'
 
 function sourcesText(plan: PlanResponse, slot: number): string {
   const s = plan.plan.schedule
@@ -31,7 +31,7 @@ export function heroStory(plan: PlanResponse | null): HeroStep[] {
     return [{ slot: day, mode: 'plan', caption: NEUTRAL_CAPTION, outage: false }]
   }
   const lit = campusSlotState(plan, first, 'plan')
-  const caption = `With GridPilot: ${sourcesText(plan, first)} ${poweredCount(lit)} of ${lit.buildings.length} buildings powered`
+  const caption = `With Gridpilot AI: ${sourcesText(plan, first)} ${poweredCount(lit)} of ${lit.buildings.length} buildings powered`
   return [
     { slot: day, mode: 'plan', caption: NEUTRAL_CAPTION, outage: false },
     { slot: first, mode: 'grid-only', caption: DARK_CAPTION, outage: true },

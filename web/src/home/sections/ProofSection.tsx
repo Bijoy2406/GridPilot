@@ -39,7 +39,7 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
           <p className="home-card-label">Buildings powered during the outage</p>
           <div className="home-outage-compare">
             <div className="home-outage-side home-outage-side--with">
-              <span className="home-outage-tag">With GridPilot</span>
+              <span className="home-outage-tag">With Gridpilot AI</span>
               <LiveValue status={status} value={powered ? `${powered.plan} of ${powered.total}` : null} className="home-big home-big--good" />
             </div>
             <div className="home-outage-side home-outage-side--without">
@@ -57,8 +57,8 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
 
         <div className="home-year home-reveal">
           <div>
-            <p className="home-card-label">A whole year replayed: GridPilot compared with</p>
-            {facts?.backtestPeriod && <p className="home-year-period">Every day from {facts.backtestPeriod}</p>}
+            <p className="home-card-label">A whole year replayed: Gridpilot AI compared with</p>
+            {facts?.backtestPeriod && <p className="home-year-period">Covers {facts.backtestPeriod}</p>}
           </div>
           {status === 'ready' && rows.length > 0
             ? <table className="home-year-table">
@@ -73,7 +73,7 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
             </table>
             : <LiveValue status={status} value={null} />}
           {status === 'ready' && rows.length > 0 && <p className="home-year-note">Lower is better for both. Every result is shown with its real direction.</p>}
-          <p className="home-source">Historical replay of 2024 on simulated factory data</p>
+          <p className="home-source">Historical replay{facts?.backtestYear ? ` of ${facts.backtestYear}` : ''} on simulated factory data</p>
         </div>
       </div>
     </div>

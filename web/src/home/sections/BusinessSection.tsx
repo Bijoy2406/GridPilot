@@ -2,7 +2,7 @@ import { Factory, Globe2, Handshake, Wallet } from 'lucide-react'
 
 const CARDS = [
   { icon: Factory, title: 'Who pays', text: 'Factories first, then hospitals, cold storage and commercial towers — sites with solar, a battery or a diesel generator.' },
-  { icon: Handshake, title: 'How we sell', text: 'Through solar and battery installers, who bundle GridPilot with the systems they already sell.' },
+  { icon: Handshake, title: 'How we sell', text: 'Through solar and battery installers, who bundle Gridpilot AI with the systems they already sell.' },
   { icon: Wallet, title: 'How we earn', text: 'A monthly subscription per site, priced by size (kW), or a share of verified savings. Prices set after the first pilot.' },
   { icon: Globe2, title: 'Where next', text: 'South and Southeast Asia: the same costly peak hours and unreliable grids.' },
 ]

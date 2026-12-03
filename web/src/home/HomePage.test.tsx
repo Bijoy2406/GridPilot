@@ -53,12 +53,12 @@ describe('HomePage', () => {
     expect(headings).toEqual([
       'Keep the lights on. Cut the energy bill.',
       'The problem: power cuts and peak prices',
-      'What GridPilot does',
+      'What Gridpilot AI does',
       'The proof',
       'Business model',
       'See it live',
     ])
-    expect(screen.getByText(/GridPilot's AI plans solar, battery and generator for tomorrow/)).toBeInTheDocument()
+    expect(screen.getByText(/Gridpilot AI plans solar, battery and generator for tomorrow/)).toBeInTheDocument()
     expect(screen.getByText('Simulated factory data · historical replay · illustrative model of the DIU campus')).toBeInTheDocument()
     expect(screen.getByText('Built for the International AI Builders Congress 2026, hosted by Daffodil International University')).toBeInTheDocument()
   })
@@ -84,6 +84,11 @@ describe('HomePage', () => {
     // The outage and peak windows come from the plan, not hard-coded text.
     expect(screen.getAllByText(facts!.outageWindow!).length).toBeGreaterThan(0)
     expect(screen.getByText('17:00–23:00')).toBeInTheDocument()
+  })
+
+  it('sets the document title to the product name', () => {
+    render(<HomePage />)
+    expect(document.title).toBe('Gridpilot AI')
   })
 
   it('shows no numbers when the backend fails', async () => {

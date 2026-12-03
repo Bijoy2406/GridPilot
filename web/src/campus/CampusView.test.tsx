@@ -79,7 +79,7 @@ describe('CampusView', () => {
   it('shows a loading state and an empty state without a plan, always with the honesty caption', () => {
     const { rerender } = render(<CampusView plan={null} theme="light" loading />)
     expect(screen.getByRole('status')).toHaveTextContent('Loading the day plan')
-    expect(screen.getByText(/Illustrative model of the DIU campus · GridPilot's planner on a campus-scale demo site · simulated energy data/)).toBeVisible()
+    expect(screen.getByText(/Illustrative model of the DIU campus · Gridpilot AI's planner on a campus-scale demo site · simulated energy data/)).toBeVisible()
     rerender(<CampusView plan={null} theme="light" />)
     expect(screen.getByText('No planning days available.')).toBeInTheDocument()
     expect(screen.queryByTestId('campus-canvas')).toBeNull()
@@ -178,14 +178,14 @@ describe('CampusView', () => {
     // Battery 90 kW + generator 30 kW: battery is the dominant source for every building.
     within(list()).getAllByRole('button').forEach((b) => expect(b).toHaveTextContent(/Battery$/))
     await waitFor(() => expect(live()).toHaveTextContent(
-      '18:00, grid outage, with GridPilot plan: 16 of 16 buildings powered.'))
+      '18:00, grid outage, with Gridpilot AI plan: 16 of 16 buildings powered.'))
   })
 
-  it('compares without and with GridPilot during the outage', async () => {
+  it('compares without and with Gridpilot AI during the outage', async () => {
     const user = userEvent.setup()
     await renderView()
-    const withPlan = screen.getByRole('button', { name: 'With GridPilot plan' })
-    const gridOnly = screen.getByRole('button', { name: 'Without GridPilot (grid only)' })
+    const withPlan = screen.getByRole('button', { name: 'With Gridpilot AI plan' })
+    const gridOnly = screen.getByRole('button', { name: 'Without Gridpilot AI (grid only)' })
     expect(withPlan).toHaveAttribute('aria-pressed', 'true')
     expect(gridOnly).toHaveAttribute('aria-pressed', 'false')
     fireEvent.change(slider(), { target: { value: '74' } })
@@ -272,13 +272,13 @@ describe('CampusView', () => {
   it('keeps the mode and the selected building when the plan is refetched', async () => {
     const user = userEvent.setup()
     const { rerender } = await renderView()
-    await user.click(screen.getByRole('button', { name: 'Without GridPilot (grid only)' }))
+    await user.click(screen.getByRole('button', { name: 'Without Gridpilot AI (grid only)' }))
     await user.click(listButton(/Residential Hall East/))
     rerender(<CampusView plan={null} theme="light" loading />)
     expect(screen.getByRole('status')).toHaveTextContent('Loading the day plan')
     rerender(<CampusView plan={campusPlan()} theme="light" />)
     await screen.findByTestId('campus-canvas')
-    expect(screen.getByRole('button', { name: 'Without GridPilot (grid only)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Without Gridpilot AI (grid only)' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('region', { name: 'Residential Hall East' })).toBeInTheDocument()
     expect(screen.getByTestId('campus-canvas')).toHaveAttribute('data-selected', 'hall-east')
   })

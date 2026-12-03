@@ -27,7 +27,7 @@ function HeroImage() {
 
 /**
  * Landing-page hero: the 3D campus, slowly rotating, with a short scripted outage story (grid only goes dark,
- * the GridPilot plan keeps it lit). No panel or timeline; the scene cannot be selected, only dragged.
+ * the Gridpilot AI plan keeps it lit). No panel or timeline; the scene cannot be selected, only dragged.
  */
 export default function CampusHero({ plan, theme, className }: CampusHeroProps) {
   const reduced = useReducedMotion()

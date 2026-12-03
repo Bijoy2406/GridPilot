@@ -45,7 +45,7 @@ export default function BuildingPanel({ building, state, site, onClose }: Buildi
       Grid outage: a grid-only site has no backup, so this building is dark.
     </p>}
     {state.powered && site.outage && site.mode === 'plan' && <p className="campus-note">
-      Grid outage: GridPilot's plan keeps the lights on from the battery, generator and solar.
+      Grid outage: Gridpilot AI's plan keeps the lights on from the battery, generator and solar.
     </p>}
   </section>
 }

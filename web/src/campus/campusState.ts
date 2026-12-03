@@ -64,7 +64,7 @@ function dominantOf(mix: SupplyMix): PowerSource | null {
 
 /**
  * Per-building power status for one 15-minute slot. Pure; no rounding. 'plan' follows the plan's own supply
- * arrays; 'grid-only' is the "Without GridPilot" counterfactual (grid only, dark during outages).
+ * arrays; 'grid-only' is the "Without Gridpilot AI" counterfactual (grid only, dark during outages).
  */
 export function campusSlotState(
   plan: PlanResponse, slot: number, mode: CampusMode, data: CampusData = campus,
