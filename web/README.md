@@ -57,7 +57,7 @@ production build locally. `node_modules/`, `dist/` and local environment files a
 
 ## Home page and routes
 
-`/` is a six-section pitch page for judges (problem, what GridPilot does, proof, business model, live demo link),
+`/` is a six-section pitch page for judges (problem, what Gridpilot AI does, proof, business model, live demo link),
 written in plain language. `/dashboard` is the full dashboard (Today's plan, Campus 3D, trade-off, backtest,
 limits, and the AI chat).
 
@@ -88,8 +88,8 @@ for the selected day's 15-minute plan. A timeline slider and "Play the day" step
 building (or pick it from the list) for its status, load and source split. The header names the day and weight
 the view uses; "Change day" opens the Today's plan tab, which has the day picker.
 
-- **Grid-only vs plan toggle:** "Without GridPilot (grid only)" turns every building dark during outage slots;
-  "With GridPilot plan" keeps them lit from the battery, generator and solar exactly as the plan supplies. The mode
+- **Grid-only vs plan toggle:** "Without Gridpilot AI (grid only)" turns every building dark during outage slots;
+  "With Gridpilot AI plan" keeps them lit from the battery, generator and solar exactly as the plan supplies. The mode
   and selected building survive a plan reload.
 - **Illustrative model, simulated data:** building footprints and floor counts are our own estimates traced from
   public imagery, and no Google imagery or DIU logo is shipped. Per-building data is derived from the site plan
