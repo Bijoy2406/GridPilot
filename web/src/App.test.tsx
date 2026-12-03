@@ -30,6 +30,13 @@ function mockApi(plan = planFixture(), dayList = days) {
 }
 
 describe('schedule dashboard', () => {
+  it('has a link to the home page', async () => {
+    mockApi()
+    render(<App />)
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
+    await screen.findByText('152,703')
+  })
+
   it('gives the schedule its own workspace and renders the floating chat outside the tab layout', async () => {
     mockApi()
     const { container } = render(<App />)

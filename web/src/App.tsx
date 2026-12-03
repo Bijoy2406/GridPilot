@@ -172,6 +172,7 @@ export default function App() {
           </div>
           <div className="header-meta">
             <ThemeToggle />
+            <a className="meta-pill" href="/">Home</a>
             <button type="button" ref={demoToggle} className="meta-pill demo-toggle" aria-pressed={demoStep !== null}
               onClick={() => { if (demoStep === null) goDemoStep(0); else closeDemo() }}>Demo mode</button>
             <span className="meta-pill">1,000 kWh BESS</span>
