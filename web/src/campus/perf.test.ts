@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { chooseQuality, detectQuality, flowInterval, isAnimating, nextFrameDelay } from './perf'
 
 describe('chooseQuality', () => {
@@ -29,7 +29,13 @@ describe('detectQuality', () => {
   })
   it('survives a missing matchMedia or navigator', () => {
     expect(detectQuality({}, {})).toBe('high')
-    expect(detectQuality(undefined, undefined)).toBe('high')
+  })
+  it('reads the real window and navigator when none are passed', () => {
+    // Passing undefined selects the defaults, so the result would otherwise depend on the machine's CPU count.
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8, deviceMemory: 8 })
+    expect(detectQuality()).toBe('high')
+    vi.stubGlobal('navigator', { hardwareConcurrency: 2 })
+    expect(detectQuality()).toBe('low')
   })
 })
 
