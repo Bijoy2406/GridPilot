@@ -5,12 +5,20 @@
 const MIN_VISIBLE_MS = 2700
 const EXIT_MS = 700
 const SEEN_KEY = 'eb-splash-seen'
+/** Fired on window when the splash starts leaving (or is skipped), so intro animations can start in view. */
+export const SPLASH_DONE = 'splash-done'
+
+/** True once the splash no longer covers the page. */
+export function splashDone(): boolean {
+  return !document.getElementById('splash') || !document.documentElement.classList.contains('splash-active')
+}
 
 export function hideSplash() {
   const splash = document.getElementById('splash')
   if (!splash) return
   if (document.documentElement.classList.contains('splash-skip')) {
     splash.remove()
+    window.dispatchEvent(new Event(SPLASH_DONE))
     return
   }
   try {
@@ -24,6 +32,7 @@ export function hideSplash() {
   window.setTimeout(() => {
     splash.classList.add('splash-out')
     document.documentElement.classList.remove('splash-active')
+    window.dispatchEvent(new Event(SPLASH_DONE))
     window.setTimeout(() => splash.remove(), reduced ? 0 : EXIT_MS)
   }, wait)
 }

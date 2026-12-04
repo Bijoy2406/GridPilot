@@ -36,3 +36,7 @@ Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true
   matches: false, media: query, onchange: null,
   addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
 }) })
+
+// jsdom has no canvas. Canvas effects (React Bits) already handle a missing context; return none instead of
+// letting jsdom print "Not implemented" for every effect. Tests that need a context still spy on getContext.
+Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { configurable: true, writable: true, value: () => null })

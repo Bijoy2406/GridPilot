@@ -49,15 +49,18 @@ afterEach(() => {
 describe('HomePage', () => {
   it('renders all six sections in order with headings', () => {
     render(<HomePage />)
-    const headings = sections().map((s) => within(s).getAllByRole('heading')[0].textContent)
-    expect(headings).toEqual([
+    // Accessible names: what a screen reader announces (the animated hero words are aria-hidden duplicates).
+    const headings = sections().map((s) => within(s).getAllByRole('heading')[0])
+    const names = [
       'Keep the lights on. Cut the energy bill.',
       'The problem: power cuts and peak prices',
       'What Gridpilot AI does',
       'The proof',
       'Business model',
       'See it live',
-    ])
+    ]
+    expect(headings).toHaveLength(names.length)
+    headings.forEach((heading, i) => expect(heading).toHaveAccessibleName(names[i]))
     expect(screen.getByText(/Gridpilot AI plans solar, battery and generator for tomorrow/)).toBeInTheDocument()
     expect(screen.getByText('Simulated factory data · historical replay · illustrative model of the DIU campus')).toBeInTheDocument()
     expect(screen.getByText('Built for the International AI Builders Congress 2026, hosted by Daffodil International University')).toBeInTheDocument()
