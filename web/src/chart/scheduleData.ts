@@ -17,6 +17,11 @@ const siteTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
 
+/** Site-local HH:MM label of the 15-minute slot `index` of a plan that starts at `start`. */
+export function slotTimeLabel(start: string, index: number): string {
+  return siteTime.format(new Date(new Date(start).getTime() + index * 15 * 60_000))
+}
+
 export function buildScheduleRows(response: PlanResponse): ScheduleRow[] {
   const { schedule, start } = response.plan
   const startMs = new Date(start).getTime()

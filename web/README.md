@@ -55,6 +55,57 @@ npm run build
 require the backend. `npm run build` checks TypeScript and creates `dist/`. `npm run preview` serves that
 production build locally. `node_modules/`, `dist/` and local environment files are ignored by Git.
 
+## Home page and routes
+
+`/` is a six-section pitch page for judges (problem, what Gridpilot AI does, proof, business model, live demo link),
+written in plain language. `/dashboard` is the full dashboard (Today's plan, Campus 3D, trade-off, backtest,
+limits, and the AI chat).
+
+| Route | Shows |
+| --- | --- |
+| `/` | Home page |
+| `/dashboard` | Dashboard |
+| `/#campus`, `/#tradeoff`, `/#backtest`, `/#limits` | Old links; redirect to `/dashboard#…` |
+| `/dashboard#ask` | Dashboard with the AI chat open ("Ask the AI why" on the home page) |
+
+- **Presenter keys:** Arrow Right/Down, Page Down and Space go to the next section; Arrow Left/Up and Page Up go
+  back; Home and End jump to the first and last. Keys are ignored while typing and with Ctrl, Cmd or Alt held.
+  The dots on the right do the same.
+- **Data sources:** every number on the home page comes from the backend through `src/home/homeFacts.ts`: the demo
+  day's `/plan` (outage and peak windows, buildings powered, day cost, CO2 and generator hours) and the year
+  replay's `/backtest` (cost and CO2 against each baseline), with the day picked from `/days`. Nothing is
+  hard-coded. While loading each slot shows a skeleton; if the backend is down it says "Live data unavailable"
+  and shows no number. If only `/backtest` fails, the day facts stay and the year table says unavailable.
+- **Honest direction:** a worse result is shown as "higher", never rounded into a win.
+- **Accessibility:** reduced motion turns off smooth scrolling and fade-ins; without WebGL the hero shows a still
+  campus image. The 3D code stays a separate lazy chunk.
+
+## Campus 3D view
+
+The **Campus 3D** tab (`#campus`) shows a stylised 3D model of the Daffodil International University campus built
+with React Three Fiber. Each building lights up by its power source (grid, solar, battery, generator) or goes dark
+for the selected day's 15-minute plan. A timeline slider and "Play the day" step through the 96 slots; click a
+building (or pick it from the list) for its status, load and source split. The header names the day and weight
+the view uses; "Change day" opens the Today's plan tab, which has the day picker.
+
+- **Grid-only vs plan toggle:** "Without Gridpilot AI (grid only)" turns every building dark during outage slots;
+  "With Gridpilot AI plan" keeps them lit from the battery, generator and solar exactly as the plan supplies. The mode
+  and selected building survive a plan reload.
+- **Illustrative model, simulated data:** building footprints and floor counts are our own estimates traced from
+  public imagery, and no Google imagery or DIU logo is shipped. Per-building data is derived from the site plan
+  (`/plan` arrays): each building takes a fixed share of the site base load and HVAC, and all buildings share the
+  site's supply mix. The energy data is the same simulated site as the rest of the dashboard.
+- **Where the data lives:** `src/campus/campus.json` (footprints, heights, load shares, ground features) is
+  validated by `campusData.ts`; `campusState.ts` turns a plan slot into per-building states.
+- **Fallback and preferences:** without WebGL, or if the scene fails to start, the view shows the static
+  `public/campus-fallback.webp` next to the building list. Reduced motion disables Play and auto-rotate; playback
+  also pauses when the browser tab or the campus tab is hidden. The 3D code is a separate lazy chunk.
+- **Dev preview:** with `npm run dev`, open `/campus-preview.html` (not part of the production build). Options:
+  `?hero=1` (the landing-page hero), `?bare=1` (only the 3D scene at midday, full window; used to regenerate the
+  fallback image), `?quality=low|high`, `?theme=dark`, `?loading=1`.
+- **Known limitation:** a WebGL context lost while the page is open is not detected; the canvas freezes instead
+  of switching to the fallback image.
+
 ## API contract and client
 
 [The API guide](../docs/api.md) describes the backend. `npm run gen:api` reads `../docs/openapi.json` and writes

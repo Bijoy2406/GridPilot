@@ -609,3 +609,23 @@ it('uses the browser speech recognition when the server cannot transcribe', asyn
   expect(recognition.start).toHaveBeenCalledOnce()
   expect(screen.getByText(/Browser speech services may send audio/)).toBeVisible()
 })
+
+it('#ask opens the chat with the suggested question', async () => {
+  const fetchMock = mockApi()
+  window.history.replaceState(null, '', '/dashboard#ask')
+  try {
+    render(<App />)
+    await screen.findByText('152,703')
+    const input = await screen.findByRole('textbox', { name: 'Ask about the plan' })
+    expect(input).toHaveValue(questions[0])
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/explain'))).toHaveLength(0)
+    // The user can close the chat normally; the consumed ask does not reopen it.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close plan explainer' })[0])
+    expect(screen.queryByRole('textbox', { name: 'Ask about the plan' })).not.toBeInTheDocument()
+    // A later hashchange to #ask opens it again.
+    window.history.replaceState(null, '', '/dashboard#ask')
+    act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(await screen.findByRole('textbox', { name: 'Ask about the plan' })).toHaveValue(questions[0])
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/explain'))).toHaveLength(0)
+  } finally { window.history.replaceState(null, '', '/') }
+})

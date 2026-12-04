@@ -58,7 +58,7 @@ function AnswerMessage({ answer, date, weight, onSpeechUse }: { answer: Answer; 
   </div>
 }
 
-export default function ExplainerPanel({ date, weight, demoAsk = false }: { date: string; weight: number; demoAsk?: boolean }) {
+export default function ExplainerPanel({ date, weight, demoAsk = false, askRequest = 0 }: { date: string; weight: number; demoAsk?: boolean; askRequest?: number }) {
   const id = useId()
   const [micMessage, setMicMessage] = useState('')
   const [open, setOpen] = useState(false)
@@ -107,6 +107,16 @@ export default function ExplainerPanel({ date, weight, demoAsk = false }: { date
   const disabled = pending !== null || coolingDown || !date
 
   const demoWasOpen = useRef(false)
+  // A deep link (#ask) is a one-shot request: it opens the chat with the first suggestion, then the user is in control.
+  useEffect(() => {
+    if (askRequest === 0) return
+    openRef.current = true
+    setOpen(true)
+    setEverOpened(true)
+    setIntro(false)
+    setUnread(false)
+    setQuestion(suggestions[0])
+  }, [askRequest])
   useEffect(() => {
     if (demoAsk) {
       openRef.current = true

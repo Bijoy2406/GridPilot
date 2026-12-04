@@ -5,6 +5,11 @@ import { days, planFixture } from './test/fixtures'
 import { paretoFixture } from './test/paretoFixture'
 import { backtestFixture, backtestDaysFixture } from './test/backtestFixture'
 import { clickUntil } from './test/stable'
+// The real view is lazy and pulls in three.js; jsdom never imports it.
+vi.mock('./campus/CampusView', () => ({
+  default: (props: { plan: { date: string } | null; theme: string; loading?: boolean }) =>
+    <div data-testid="campus-stub" data-date={props.plan?.date ?? ''} data-theme={props.theme} data-loading={String(Boolean(props.loading))} />,
+}))
 afterEach(() => { window.history.replaceState(null, '', '/'); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 function setupApi(hash = '') {
   window.history.replaceState(null, '', `/${hash}`)
@@ -21,7 +26,7 @@ it('adds the lazy trade-off tab and preserves the planning slider', async () => 
   const fetcher = setupApi()
   render(<App />)
   await screen.findByRole('combobox')
-  expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(["Today's plan", 'Trade-off', 'Backtest results'])
+  expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'])
   expect(fetcher.mock.calls.filter(([url]) => url.includes('/pareto'))).toHaveLength(0)
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.2' } })
   fireEvent.click(screen.getByRole('button', { name: 'See the trade-off curve' }))
@@ -30,7 +35,7 @@ it('adds the lazy trade-off tab and preserves the planning slider', async () => 
   expect(screen.getByRole('slider')).toHaveValue('0.2')
 })
 
-it('moves through all three tabs with arrows and Home/End, including wraparound', async () => {
+it('moves through all four tabs with arrows and Home/End, including wraparound', async () => {
   setupApi()
   render(<App />)
   await screen.findByRole('combobox', { name: 'Planning day' })
@@ -43,15 +48,16 @@ it('moves through all three tabs with arrows and Home/End, including wraparound'
   }
   press(0, 'ArrowRight', 1)
   press(1, 'ArrowRight', 2)
-  press(2, 'ArrowRight', 0)
-  press(0, 'ArrowLeft', 2)
-  press(2, 'Home', 0)
-  press(0, 'End', 2)
-  press(2, 'ArrowLeft', 1)
+  press(2, 'ArrowRight', 3)
+  press(3, 'ArrowRight', 0)
+  press(0, 'ArrowLeft', 3)
+  press(3, 'Home', 0)
+  press(0, 'End', 3)
+  press(3, 'ArrowLeft', 2)
   await screen.findByText(/From the cheapest/)
 })
 
-it.each([['', "Today's plan"], ['#tradeoff', 'Trade-off'], ['#backtest', 'Backtest results'], ['#limits', 'Backtest results']])('maps the initial hash %s and follows external changes', async (hash, name) => {
+it.each([['', "Today's plan"], ['#tradeoff', 'Trade-off'], ['#campus', 'Campus 3D'], ['#backtest', 'Backtest results'], ['#limits', 'Backtest results']])('maps the initial hash %s and follows external changes', async (hash, name) => {
   setupApi(hash)
   render(<App />)
   expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
