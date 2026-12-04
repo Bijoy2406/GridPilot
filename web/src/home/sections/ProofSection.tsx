@@ -1,6 +1,12 @@
 import type { ComparisonFact } from '../homeFacts'
+import AnimatedValue from '../../components/AnimatedValue'
+import BorderGlow from '../../fx/BorderGlow'
+import { formatBdt, formatHours, formatKg } from '../../formatting'
+import { useDocumentTheme } from '../../hooks/useDocumentTheme'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { LiveValue } from './LiveValue'
 import type { SectionProps } from './types'
+import Title from './Title'
 
 /** Friendly names for the backend's baseline rules; the dashboard name stays available as a tooltip. */
 const FRIENDLY: Record<string, string> = {
@@ -20,6 +26,10 @@ function Change({ fact, kind }: { fact: ComparisonFact | undefined; kind: 'cost'
 
 export default function ProofSection({ id, headingId, data }: SectionProps) {
   const { status, facts } = data
+  const theme = useDocumentTheme()
+  const reduced = useReducedMotion()
+  // The same plan totals homeFacts formats; counting up ends on exactly the dashboard's formatted value.
+  const totals = facts ? data.plan?.plan.totals ?? null : null
   const powered = facts?.buildingsPoweredInOutage ?? null
   const rows = facts?.yearCostVsBaseline.map((cost) => ({
     baseline: cost.baseline, cost, co2: facts.yearCo2VsBaseline.find((c) => c.baseline === cost.baseline),
@@ -28,14 +38,17 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
     <div className="home-inner">
       <header className="home-head home-reveal">
         <p className="home-kicker">03 · Proof</p>
-        <h2 id={headingId} className="home-title">The proof</h2>
+        <Title id={headingId} text="The proof" />
         <p className="home-sub">
           The same numbers the live dashboard shows{facts?.outageWindow ? <> — demo day, grid down <strong>{facts.outageWindow}</strong></> : null}.
         </p>
       </header>
 
       <div className="home-proof-grid">
-        <div className="home-outage home-reveal">
+        <div className="home-outage-wrap home-reveal">
+        <BorderGlow className="home-outage-glow" backgroundColor={theme === 'dark' ? '#0E1B2E' : '#FFFFFF'} borderRadius={20}
+          glowColor="38 92 62" colors={['#F5A623', '#14A38B', '#5B8DEF']} glowIntensity={0.9} fillOpacity={0.3} animated={!reduced}>
+        <div className="home-outage">
           <p className="home-card-label">Buildings powered during the outage</p>
           <div className="home-outage-compare">
             <div className="home-outage-side home-outage-side--with">
@@ -48,11 +61,13 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
             </div>
           </div>
         </div>
+        </BorderGlow>
+        </div>
 
         <dl className="home-stats home-reveal">
-          <div><dt>Energy cost for the day</dt><dd><LiveValue status={status} value={facts?.dayCostBdt} className="home-stat" /> {facts && <span className="home-unit">BDT</span>}</dd></div>
-          <div><dt>CO₂ for the day</dt><dd><LiveValue status={status} value={facts?.dayCo2Kg} className="home-stat" /> {facts && <span className="home-unit">kg</span>}</dd></div>
-          <div><dt>Generator running</dt><dd><LiveValue status={status} value={facts?.generatorHours} className="home-stat" /> {facts && <span className="home-unit">hours</span>}</dd></div>
+          <div><dt>Energy cost for the day</dt><dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.cost_bdt} format={formatBdt} /> : facts?.dayCostBdt} className="home-stat" /> {facts && <span className="home-unit">BDT</span>}</dd></div>
+          <div><dt>CO₂ for the day</dt><dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.co2_kg} format={formatKg} /> : facts?.dayCo2Kg} className="home-stat" /> {facts && <span className="home-unit">kg</span>}</dd></div>
+          <div><dt>Generator running</dt><dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.generator_hours} format={formatHours} /> : facts?.generatorHours} className="home-stat" /> {facts && <span className="home-unit">hours</span>}</dd></div>
         </dl>
 
         <div className="home-year home-reveal">

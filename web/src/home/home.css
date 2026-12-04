@@ -255,7 +255,11 @@ html:has(.home) { scroll-snap-type: y mandatory; }
   .home--motion .home-cards > .home-reveal:nth-child(2), .home--motion .home-steps > .home-reveal:nth-child(2), .home--motion .home-proof-grid > .home-reveal:nth-child(2) { transition-delay: 0.08s; }
   .home--motion .home-cards > .home-reveal:nth-child(3), .home--motion .home-steps > .home-reveal:nth-child(3), .home--motion .home-proof-grid > .home-reveal:nth-child(3) { transition-delay: 0.16s; }
   .home--motion .home-cards > .home-reveal:nth-child(4) { transition-delay: 0.24s; }
-  .home--motion .home-hero-copy { animation: home-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  /* The headline has its own word-by-word reveal; the rest of the hero rises in after it. */
+  .home--motion .home-hero:not(.home-hero--play) :is(.home-eyebrow, .home-hero-lede, .home-actions) { opacity: 0; }
+  .home--motion .home-hero--play .home-eyebrow { animation: home-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .home--motion .home-hero--play .home-hero-lede { animation: home-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 1.5s both; }
+  .home--motion .home-hero--play .home-actions { animation: home-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 1.75s both; }
 }
 @keyframes home-rise { from { opacity: 0; transform: translateY(22px); } }
 @media (prefers-reduced-motion: reduce) { .home-skeleton { animation: none; } }
@@ -339,4 +343,61 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 :root[data-theme="dark"] .home-hero-accent {
   background: linear-gradient(transparent 70%, color-mix(in srgb, var(--c-amber) 72%, transparent) 70%, color-mix(in srgb, var(--c-amber) 72%, transparent) 90%, transparent 90%);
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+
+/* ---------- Next-level polish: React Bits effects, "how it works" timeline, proof bento ---------- */
+/* Cards wrapped by an effect (SpotlightCard, GlareHover) keep the home card look and fill their grid cell. */
+.home-card-item { display: flex; min-width: 0; }
+.home-card-item > .home-card { flex: 1; width: 100%; min-width: 0; }
+.home-spot.spotlight-card, .home-glare.glare-hover { padding: clamp(1.25rem, 2vw, 2rem); border-radius: var(--home-radius); }
+.home-glare.glare-hover { place-items: stretch; align-content: start; }
+
+/* Hero: the lit button keeps its pill shape; BlurText words wrap like normal text. */
+.home-star.star-border { border-radius: 999px; }
+.home-blur { flex-wrap: wrap; }
+.home-blur-wait { visibility: hidden; }
+/* Hero headline: each line is a MaskedHeading (the energy picture shows through the letters). */
+.home-mask-line { display: block; }
+.home-mask-wait { visibility: hidden; }
+
+/* Solution: a rail fills left to right and each step's node lights up in turn. */
+.home-timeline { position: relative; padding-top: 2.4rem; }
+.home-rail { position: absolute; top: 0.85rem; left: 0; right: 0; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.home-rail-fill { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(90deg, var(--c-amber), var(--c-blue)); }
+.home-step { border-top: 3px solid color-mix(in srgb, var(--c-amber) 55%, var(--line)); }
+.home-step::before {
+  content: ""; position: absolute; top: calc(0.85rem - 2.4rem - 6px); left: clamp(1.25rem, 2vw, 2rem); width: 15px; height: 15px; border-radius: 50%;
+  background: var(--c-amber); box-shadow: 0 0 0 5px color-mix(in srgb, var(--c-amber) 25%, transparent);
+}
+.home-step:not(:last-child)::after { display: none; }
+
+/* Proof: the outage tile gets a glowing border (React Bits BorderGlow); each day number is its own tile. */
+.home-outage-wrap { min-width: 0; display: flex; }
+.home-outage-glow { flex: 1; width: 100%; }
+.home-outage-glow .home-outage { border: 0; background: transparent; box-shadow: none; }
+@media (min-width: 641px) {
+  .home-stats { background: none; border: 0; box-shadow: none; padding: 0; gap: clamp(0.75rem, 1.2vw, 1.1rem); grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .home-stats dd { flex-wrap: nowrap; }
+  .home-stats > div {
+    position: relative; overflow: hidden; padding: clamp(1rem, 1.5vw, 1.4rem); border-radius: var(--home-radius);
+    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+  }
+  .home-stats > div::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--c-amber), transparent); }
+}
+
+/* Close: flowing threads of light behind the call to action (React Bits Threads). */
+.home-close-fx { position: absolute; inset: 0; z-index: 0; opacity: 0.85; }
+.home-close-inner { z-index: 1; }
+.home-close-title { text-shadow: 0 0 48px rgba(245, 166, 35, 0.28); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .home--motion .home-rail-fill { transition: transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s; }
+  .home--motion .home-solution:not([data-seen]) .home-rail-fill { transform: scaleX(0); }
+  .home--motion .home-step::before { transition: background 0.4s ease, box-shadow 0.4s ease, transform 0.4s ease; transition-delay: calc(0.4s + var(--i, 0) * 0.5s); }
+  .home--motion .home-solution:not([data-seen]) .home-step::before { background: var(--line-strong); box-shadow: none; transform: scale(0.7); }
+}
+
+@media (max-width: 640px) {
+  .home-timeline { padding-top: 0; }
+  .home-rail, .home-step::before { display: none; }
 }
