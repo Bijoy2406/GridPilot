@@ -3,9 +3,18 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlanResponse } from '../api/client'
+import { fakeLayout } from '../test/layout'
 import { planFixture } from '../test/fixtures'
 import type { CampusCanvasProps } from './scene/CampusCanvas'
 import CampusView from './CampusView'
+import { KEY_SLOT_MS, QUIET_SLOT_MS } from './timeline'
+
+// Observed weather is fetched by the view; tests set it here instead of reaching the network.
+const weatherMock = vi.hoisted(() => ({ value: null as unknown }))
+vi.mock('./weather', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./weather')>()),
+  useWeather: () => weatherMock.value,
+}))
 
 // The WebGL scene cannot run in jsdom. The stub keeps the props observable and lets a test "click" a building
 // or empty ground the way the real canvas does.
@@ -211,11 +220,50 @@ describe('CampusView', () => {
     vi.useFakeTimers()
     act(() => { screen.getByRole('button', { name: 'Play the day' }).click() })
     expect(screen.getByTestId('campus-canvas')).toHaveAttribute('data-auto-rotate', 'true')
+    // Night slots are quiet: one slot every QUIET_SLOT_MS.
     act(() => { vi.advanceTimersByTime(1700) })
-    expect(Number((slider() as HTMLInputElement).value)).toBe(10)
+    const played = Math.floor(1700 / QUIET_SLOT_MS)
+    expect(Number((slider() as HTMLInputElement).value)).toBe(played)
     act(() => { screen.getByRole('button', { name: 'Pause' }).click() })
     act(() => { vi.advanceTimersByTime(2000) })
-    expect(Number((slider() as HTMLInputElement).value)).toBe(10)
+    expect(Number((slider() as HTMLInputElement).value)).toBe(played)
+  })
+
+  it('slows down for the outage and says why', async () => {
+    reducedMotion(false)
+    await renderView()
+    fireEvent.change(slider(), { target: { value: '70' } })
+    vi.useFakeTimers()
+    act(() => { screen.getByRole('button', { name: 'Play the day' }).click() })
+    act(() => { vi.advanceTimersByTime(2 * QUIET_SLOT_MS) })
+    expect(Number((slider() as HTMLInputElement).value)).toBe(72) // 18:00, the outage starts
+    expect(screen.getByText('Slow motion: grid outage')).toBeInTheDocument()
+    act(() => { vi.advanceTimersByTime(KEY_SLOT_MS - 50) })
+    expect(Number((slider() as HTMLInputElement).value)).toBe(72) // still on screen
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(Number((slider() as HTMLInputElement).value)).toBe(73)
+  })
+
+  it('changes the playback speed with the speed button', async () => {
+    reducedMotion(false)
+    await renderView()
+    fireEvent.change(slider(), { target: { value: '0' } })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Playback speed 1×. Change to 2×' }))
+    vi.useFakeTimers()
+    act(() => { screen.getByRole('button', { name: 'Play the day' }).click() })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(Number((slider() as HTMLInputElement).value)).toBe(Math.floor(1000 / (QUIET_SLOT_MS / 2)))
+    expect(screen.getByRole('button', { name: 'Playback speed 2×. Change to 0.5×' })).toBeInTheDocument()
+  })
+
+  it('says what the sky is based on, and marks rain as an illustration', async () => {
+    weatherMock.value = {
+      date: '2024-07-02', available: true, source: 'processed', note: '',
+      hours: Array.from({ length: 24 }, (_, hour) => ({ hour, cloud_cover_pct: 98, relative_humidity_pct: 95 })),
+    }
+    await renderView()
+    expect(screen.getByText(/Sky at 12:00: 98 % cloud \(observed\)/)).toHaveTextContent('Rain is an illustration')
+    weatherMock.value = null
   })
 
   it('shows the plan error instead of an endless spinner, with a way back to the day picker', async () => {
@@ -368,5 +416,31 @@ describe('CampusView', () => {
       await user.click(screen.getByRole('button', { name: 'scene: click ground' }))
       expect(scrollSpy).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('CampusView source readout and compare switch', () => {
+  beforeEach(() => { vi.stubGlobal('WebGL2RenderingContext', class {}) })
+
+  const readout = () => within(screen.getByRole('list', { name: 'Power from each source' }))
+    .getAllByRole('listitem').map((item) => item.textContent)
+
+  it('shows the power from each source at the shown time, in both modes', async () => {
+    await renderView() // opens at midday: grid and solar
+    expect(readout()).toEqual(['Grid80.0 kW', 'Solar40.0 kW', 'Battery0.0 kW', 'Generator0.0 kW'])
+
+    fireEvent.change(slider(), { target: { value: '72' } }) // the evening outage
+    expect(readout()).toEqual(['Grid0.0 kW', 'Solar0.0 kW', 'Battery90.0 kW', 'Generator30.0 kW'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Without Gridpilot AI (grid only)' }))
+    expect(readout()).toEqual(['Grid0.0 kW', 'Solar0.0 kW', 'Battery0.0 kW', 'Generator0.0 kW'])
+  })
+
+  it('slides the selected pill under the compare switch', async () => {
+    const restore = fakeLayout(80)
+    try {
+      await renderView()
+      expect(screen.getByRole('group', { name: 'Compare the campus' })).toHaveAttribute('data-indicator', 'on')
+    } finally { restore() }
   })
 })

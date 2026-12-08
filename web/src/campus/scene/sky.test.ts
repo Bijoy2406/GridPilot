@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { scenePalette } from './palette'
-import { skyAt } from './sky'
+import { lightPosition, sceneTheme, skyAt } from './sky'
 
 describe('day/night sky', () => {
   for (const theme of ['light', 'dark'] as const) {
@@ -31,5 +31,28 @@ describe('day/night sky', () => {
     const p = scenePalette('light')
     expect(skyAt(p, 2)).toEqual(skyAt(p, 1))
     expect(skyAt(p, -1)).toEqual(skyAt(p, 0))
+  })
+})
+
+describe('lightPosition', () => {
+  it('rises in the east (+x), is highest at solar noon, sets in the west (-x) and uses moonlight at night', () => {
+    const [rise, set] = [300, 1140]
+    const morning = lightPosition(360, rise, set)
+    const noon = lightPosition(720, rise, set)
+    const evening = lightPosition(1080, rise, set)
+    expect(morning[0]).toBeGreaterThan(0)
+    expect(evening[0]).toBeLessThan(0)
+    expect(noon[1]).toBeGreaterThan(morning[1])
+    expect(noon[1]).toBeGreaterThan(evening[1])
+    expect(lightPosition(60, rise, set)).toEqual(lightPosition(1300, rise, set))
+  })
+})
+
+describe('sceneTheme', () => {
+  it('uses the day colours while the sun is up and the night colours after sunset', () => {
+    expect(sceneTheme(0.6)).toBe('light')
+    expect(sceneTheme(0.01)).toBe('light')
+    expect(sceneTheme(0)).toBe('dark')
+    expect(sceneTheme(null)).toBe('light')
   })
 })

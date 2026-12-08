@@ -62,7 +62,8 @@ export default function CampusHero({ plan, theme, className }: CampusHeroProps) 
       {webgl
         ? <SceneBoundary fallback={image}>
           <Suspense fallback={image}>
-            <CampusCanvas state={state} theme={theme} autoRotate={!reduced} quality={quality} className="campus-hero-canvas" />
+            <CampusCanvas state={state} theme={theme} autoRotate={!reduced} quality={quality} className="campus-hero-canvas"
+              classicSky />
           </Suspense>
         </SceneBoundary>
         : image}

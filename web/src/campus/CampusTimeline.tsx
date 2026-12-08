@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
-import { Pause, Play } from 'lucide-react'
+import { Gauge, Pause, Play } from 'lucide-react'
+import { SPEEDS, type Speed } from './timeline'
 
 export interface TimelineBlock { start: number; end: number; label: string }
 
@@ -13,12 +14,18 @@ export interface CampusTimelineProps {
   playDisabled: boolean
   onChange: (slot: number) => void
   onTogglePlay: () => void
+  /** Playback speed (0.5x slower, 2x faster) and its setter; the button cycles through SPEEDS. */
+  speed?: Speed
+  onSpeed?: (speed: Speed) => void
+  /** While playing a key moment (e.g. "grid outage", "battery starts"): playback slows down and says why. */
+  moment?: string | null
 }
 
 /** 24-hour slider over the plan's 15-minute slots, with outage marks and "Play the day". */
 export default function CampusTimeline({
-  count, slot, time, outage, outages, playing, playDisabled, onChange, onTogglePlay,
+  count, slot, time, outage, outages, playing, playDisabled, onChange, onTogglePlay, speed = 1, onSpeed, moment = null,
 }: CampusTimelineProps) {
+  const nextSpeed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]
   const pct = (i: number) => `${(i / Math.max(1, count - 1)) * 100}%`
   return <div className="campus-timeline">
     <button type="button" className="campus-play" onClick={onTogglePlay} disabled={playDisabled}
@@ -26,9 +33,14 @@ export default function CampusTimeline({
       {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
       <span aria-hidden="true">{playing ? 'Pause' : 'Play'}</span>
     </button>
+    {onSpeed && <button type="button" className="campus-speed" onClick={() => onSpeed(nextSpeed)} disabled={playDisabled}
+      aria-label={`Playback speed ${speed}×. Change to ${nextSpeed}×`}>
+      <Gauge size={16} aria-hidden="true" /><span aria-hidden="true">{speed}×</span>
+    </button>}
     <div className="campus-clock" aria-hidden="true">
       <span className="campus-time">{time}</span>
       {outage && <span className="campus-outage-badge">Grid outage</span>}
+      {moment && <span className="campus-slowmo">Slow motion: {moment}</span>}
     </div>
     <div className="campus-track"
       style={{ '--progress': `${(slot / Math.max(1, count - 1)) * 100}%` } as CSSProperties}>

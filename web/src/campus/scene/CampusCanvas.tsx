@@ -17,7 +17,12 @@ import { scenePalette } from './palette'
 import { createHoverGate, type Interaction } from './picking'
 import { useAnimating } from '../useAnimating'
 import Sky from './Sky'
-import { skyAt } from './sky'
+import { lightPosition, sceneTheme, skyAt } from './sky'
+import type { WeatherResponse } from '../../api/client'
+import SkyBackdrop from '../SkyBackdrop'
+import { skyLook } from '../skyLook'
+import { sunTimes } from '../sun'
+import { weatherAt } from '../weather'
 import Trees from './Trees'
 
 export interface CampusCanvasProps {
@@ -26,10 +31,18 @@ export interface CampusCanvasProps {
   hoveredId?: string | null
   onSelect?: (id: string | null) => void
   onHover?: (id: string | null) => void
+  /** The page theme: the model's colours with `classicSky`. Otherwise the scene follows the sky (day colours while the sun is up). */
   theme: 'light' | 'dark'
   autoRotate?: boolean
   quality?: 'high' | 'low'
   className?: string
+  /** The plan's date (YYYY-MM-DD): real sunrise and sunset for the sky. */
+  date?: string | null
+  /** Observed weather for that date (GET /weather), or null for a plain sky. */
+  weather?: WeatherResponse | null
+  /** The original look (the home page hero): a flat background and model colours from the page theme, with no
+   * painted sky, sun path or weather. `date` and `weather` are then not used. */
+  classicSky?: boolean
 }
 
 const FOV = 32
@@ -149,9 +162,12 @@ const SOURCES: PowerSource[] = ['grid', 'solar', 'battery', 'generator']
 /** The 3D campus: ground, buildings, landmarks and trees with an orbit camera, lit and coloured by the slot state. */
 export default function CampusCanvas({
   state = null, selectedId = null, hoveredId = null, onSelect, onHover, theme,
-  autoRotate = false, quality = 'high', className,
+  autoRotate = false, quality = 'high', className, date = null, weather = null, classicSky = false,
 }: CampusCanvasProps) {
-  const palette = useMemo(() => scenePalette(theme), [theme])
+  // The model's colours follow the sky (day colours while the sun is up, night colours after sunset), not the
+  // page theme, so it always matches the painted sky behind it. The classic look keeps the page theme.
+  const look3d = classicSky ? theme : sceneTheme(state ? state.daylight : null)
+  const palette = useMemo(() => scenePalette(look3d), [look3d])
   const descriptors = useMemo(() => buildingDescriptors(campus), [])
   const framing = useMemo<Framing>(() => {
     const { centre, radius } = campusBounds(campus)
@@ -170,7 +186,13 @@ export default function CampusCanvas({
   useEffect(() => () => gate.dispose(), [gate])
   const interaction: Interaction = { selectedId, hoveredId, onSelect, onHover: gate.set }
   const trees = useMemo(() => clearAround(campus.trees, YARD, 10), [])
-  const sky = skyAt(palette, state ? state.daylight : null)
+  // The clock time of the slot (midday without one) drives the sky; the weather is the observed day's, if any.
+  const minutes = state ? Number(state.time.slice(0, 2)) * 60 + Number(state.time.slice(3, 5)) : 12 * 60
+  const times = useMemo(() => sunTimes(date ?? new Date().toISOString().slice(0, 10)), [date])
+  const slotWeather = classicSky ? null : weatherAt(weather, minutes)
+  const look = skyLook(minutes, times, slotWeather)
+  const sky = skyAt(palette, state ? state.daylight : null, slotWeather?.cloud ?? 0, slotWeather?.rain ?? false)
+  const light = classicSky ? undefined : lightPosition(state ? minutes : 12 * 60, times.sunrise, times.sunset)
   const routes = useMemo(() => flowRoutes(state, descriptors), [state, descriptors])
   const active = useMemo(() => Object.fromEntries(SOURCES.map((src) => [src, (state?.siteSupply[src] ?? 0) > 0])) as
     Record<PowerSource, boolean>, [state])
@@ -189,22 +211,25 @@ export default function CampusCanvas({
   useEffect(() => () => { document.body.style.cursor = '' }, [])
 
   return <div ref={wrap} className={className} style={{ position: 'relative', width: '100%', height: '100%' }}>
+    {!classicSky && <SkyBackdrop look={look} paused={!animating} quality={q} />}
     <Canvas flat shadows={shadows ? 'soft' : false} dpr={q === 'low' ? 1 : [1, 1.5]}
       frameloop={rotate ? 'always' : 'demand'}
-      gl={{ antialias: q === 'high', powerPreference: 'high-performance' }}
+      gl={{ antialias: q === 'high', powerPreference: 'high-performance', alpha: !classicSky }}
       camera={{ fov: FOV, near: 2, far: 4000, position: initial }}
       onPointerMissed={() => onSelect?.(null)}
-      style={{ background: sky.background }}>
-      <color attach="background" args={[sky.background]} />
-      <Sky palette={palette} sky={sky} shadows={shadows} radius={framing.radius} />
+      // Classic: the original in-flow canvas on its own background. Otherwise it is layered over the painted sky.
+      style={classicSky ? { background: sky.background } : { position: 'absolute', inset: 0, zIndex: 1 }}>
+      {classicSky && <color attach="background" args={[sky.background]} />}
+      <Sky palette={palette} sky={sky} shadows={shadows} radius={framing.radius} position={light} />
       <Ground data={campus} palette={palette} shadows={shadows} />
-      <Buildings descriptors={descriptors} palette={palette} dark={theme === 'dark'} states={states}
+      <Buildings descriptors={descriptors} palette={palette} dark={look3d === 'dark'} states={states}
         interaction={interaction} night={sky.night} reduced={reduced} quality={q} />
       <Landmarks descriptors={descriptors} palette={palette} interaction={interaction} />
       <Trees trees={trees} palette={palette} quality={q} />
       <SourceYard palette={palette} active={active} />
-      <EnergyFlows routes={routes} palette={palette} dark={theme === 'dark'} animate={animating} quality={q} />
-      <CameraRig framing={framing} background={sky.background} autoRotate={rotate} focus={focus} reduced={reduced} />
+      <EnergyFlows routes={routes} palette={palette} dark={look3d === 'dark'} animate={animating} quality={q} />
+      <CameraRig framing={framing} background={classicSky ? sky.background : look.bottom} autoRotate={rotate} focus={focus} reduced={reduced} />
     </Canvas>
+    {!classicSky && look.rain && <SkyBackdrop look={look} paused={!animating} quality={q} layer="front" />}
   </div>
 }

@@ -1,0 +1,55 @@
+/* Painted sky behind the 3D campus (see SkyBackdrop.tsx). Decorative only; all motion stops when paused. */
+.sky-backdrop {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+  transition: background 0.6s linear;
+}
+.sky-backdrop > * { position: absolute; }
+
+.sky-stars {
+  inset: 0 0 35% 0;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 27% 8%, #fff 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 41% 26%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 58% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 73% 22%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 86% 9%, #fff 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 93% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 5% 34%, #fff 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 34% 40%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 66% 38%, #fff 50%, transparent 51%);
+  transition: opacity 0.8s linear;
+  animation: sky-twinkle 5s ease-in-out infinite alternate;
+}
+@keyframes sky-twinkle { from { filter: brightness(0.75); } to { filter: brightness(1.15); } }
+
+.sky-sun {
+  width: calc(64px * var(--sun-size, 1)); height: calc(64px * var(--sun-size, 1)); border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #FFFDF2 0 34%, var(--sun) 46%, transparent 72%);
+  box-shadow: 0 0 60px 26px color-mix(in srgb, var(--sun) 45%, transparent);
+  transition: left 0.6s linear, top 0.6s linear, opacity 0.6s linear;
+}
+.sky-moon {
+  width: 38px; height: 38px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 38% 36%, #F4F7FF 0 55%, #C9D4EA 100%);
+  box-shadow: 0 0 34px 10px rgba(200, 214, 245, 0.28), inset -7px -5px 0 rgba(120, 138, 175, 0.35);
+  transition: left 0.6s linear, top 0.6s linear, opacity 0.6s linear;
+}
+
+.sky-veil { inset: 0 0 25% 0; filter: blur(30px); transition: opacity 0.6s linear, background 0.6s linear; }
+.sky-cloud { height: 22%; filter: blur(3px); transition: opacity 0.6s linear; animation: sky-drift 140s linear infinite; }
+.sky-cloud svg { width: 100%; height: 100%; display: block; }
+@keyframes sky-drift { from { transform: translateX(-12vw); } to { transform: translateX(12vw); } }
+
+.sky-bird { left: -6%; width: calc(22px * var(--bird-scale, 1)); animation: sky-fly 28s linear infinite; }
+.sky-bird svg { width: 100%; display: block; overflow: visible; animation: sky-flap 0.7s ease-in-out infinite alternate; transform-origin: center; }
+.sky-bird path { fill: none; stroke: rgba(22, 30, 44, 0.75); stroke-width: 1.6; stroke-linecap: round; }
+@keyframes sky-fly { from { transform: translate(0, 0); } 50% { transform: translate(56vw, -2vh); } to { transform: translate(115vw, 1vh); } }
+@keyframes sky-flap { from { transform: scaleY(1); } to { transform: scaleY(0.35); } }
+
+.sky-rain-canvas { inset: 0; width: 100%; height: 100%; display: block; }
+/* Rain dims the light a little: a faint cool haze behind the drops. */
+.sky-rain-canvas--back { background: linear-gradient(180deg, rgba(60, 72, 90, 0.18), rgba(60, 72, 90, 0.05)); }
+.sky-front { background: none; z-index: 2; }
+
+.sky-backdrop.is-paused *, .sky-backdrop.is-paused { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sky-backdrop *, .sky-backdrop { animation: none !important; transition: none !important; }
+}
