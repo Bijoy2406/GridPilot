@@ -5,6 +5,7 @@ import MaskedHeading from '../../fx/MaskedHeading'
 import StarBorder from '../../fx/StarBorder'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useSplashDone } from '../../hooks/useSplashDone'
+import DotBackdrop from '../../components/DotBackdrop'
 
 const CampusHero = lazy(() => import('../../campus/CampusHero'))
 
@@ -41,6 +42,7 @@ export default function HeroSection({ id, headingId, plan, theme, onNext }: Prop
         <CampusHero plan={plan} theme={theme} className="home-hero-campus" />
       </Suspense>
     </div>
+    <DotBackdrop place="hero" />
     <div className="home-hero-copy home-reveal">
       <p className="home-eyebrow">AI energy planner for factories</p>
       <h1 id={headingId} className="home-hero-title">

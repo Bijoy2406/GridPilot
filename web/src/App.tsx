@@ -14,6 +14,7 @@ import { createBacktestData } from './backtest/data'
 import type { BacktestData } from './backtest/data'
 import BrandLogo from './components/BrandLogo'
 import SiteNav from './components/SiteNav'
+import DotBackdrop from './components/DotBackdrop'
 import { useSlidingIndicator } from './hooks/useSlidingIndicator'
 import { useDashboardMotion } from './hooks/useDashboardMotion'
 import ThemeToggle from './components/ThemeToggle'
@@ -160,6 +161,7 @@ export default function App() {
 
   return (
     <div className="app-shell" ref={shell}>
+      <DotBackdrop place="dashboard" />
       <SiteNav className="dashboard-nav"
         below={demoStep !== null && <DemoGuide step={demoStep} onStep={goDemoStep} onClose={closeDemo} onPareto={() => selectTab('tradeoff')} />}>
         <ThemeToggle />
