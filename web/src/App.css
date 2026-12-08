@@ -33,7 +33,6 @@
   --shadow-sm: 0 1px 3px rgba(11, 37, 69, 0.04), 0 4px 12px -2px rgba(11, 37, 69, 0.05);
   --shadow-md: 0 2px 4px -1px rgba(11, 37, 69, 0.04), 0 10px 28px -6px rgba(11, 37, 69, 0.07);
 
-
   /* Theme-specific component paint; brand decoration is intentionally stable. */
   --on-brand: #ffffff;
   --header-shadow: rgba(11, 37, 69, 0.22);
@@ -99,6 +98,16 @@
   --danger: #C2410C;
   --success: #087A69;
 
+  /* Shared shape tokens (home page and dashboard) */
+  --nav-h: 68px;
+  --site-gutter: clamp(16px, 5vw, 72px);
+  --logo-size: 30px;
+  --control-h: 42px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
   /* Fonts */
   --font-sans: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -111,6 +120,10 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
+
+/* Short projector screens (1366×768) and phones: a slimmer bar, and phone-width margins. */
+@media (min-width: 641px) and (max-height: 820px) { :root { --nav-h: 60px; } }
+@media (max-width: 640px) { :root { --nav-h: 56px; --site-gutter: 16px; --control-h: 40px; } }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -279,71 +292,6 @@ main {
   min-width: 0;
 }
 
-/* ---------- 100% Width Primary Navbar (Navy + Solar Accent) ---------- */
-
-.page-header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  width: 100%;
-  background: var(--brand-bg);
-  color: var(--on-brand);
-  padding: 0.85rem 0;
-  border-bottom: 2px solid var(--c-amber);
-  box-shadow: 0 4px 20px -4px var(--header-shadow);
-}
-
-.header-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem 1.25rem;
-}
-
-.brand-cluster {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem 1rem;
-  min-width: 0;
-}
-
-.brand-heading {
-  margin: 0;
-  line-height: 0;
-  display: flex;
-  align-items: center;
-}
-
-.brand-lockup { display: inline-flex; align-items: center; gap: 0.35rem; line-height: 1; }
-.brand-name {
-  color: var(--on-brand);
-  font-size: clamp(1.45rem, 2.4vw, 1.8rem);
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-.brand-name strong { font-weight: 700; }
-
-.brand-logo {
-  height: clamp(2.4rem, 3.6vw, 2.9rem);
-  width: auto;
-  max-width: 100%;
-  display: block;
-  object-fit: contain;
-}
-
-.brand-subtitle {
-  color: var(--c-amber);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  border-left: 1px solid var(--brand-divider);
-  padding-left: 0.9rem;
-}
-
 .eyebrow {
   color: var(--link);
   font-size: 0.66rem;
@@ -351,47 +299,6 @@ main {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   margin-bottom: 0.25rem;
-}
-
-.header-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  max-width: 100%;
-}
-
-.meta-pill {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--brand-pill-text);
-  background: var(--brand-pill-bg);
-  border: 1px solid var(--brand-pill-border);
-  border-radius: 2rem;
-  padding: 0.32rem 0.78rem;
-  letter-spacing: 0.01em;
-}
-
-.replay-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.42rem;
-  max-width: 100%;
-  color: var(--brand-ink);
-  background: var(--c-amber);
-  border: 1px solid var(--c-amber);
-  border-radius: 2rem;
-  padding: 0.32rem 0.85rem;
-  font-size: 0.74rem;
-  font-weight: 700;
-  box-shadow: 0 2px 6px var(--replay-shadow);
-}
-
-.replay-dot {
-  width: 0.42rem;
-  height: 0.42rem;
-  border-radius: 50%;
-  background: var(--c-blue);
 }
 
 /* ---------- Honesty Banner ---------- */
@@ -1881,15 +1788,6 @@ dd {
 }
 
 .footer-lockup { margin-bottom: 0.75rem; }
-.footer-lockup .brand-name { font-size: 1.25rem; }
-.footer-logo {
-  height: 2.2rem;
-  width: auto;
-  max-width: 100%;
-  display: block;
-  margin-bottom: 0.75rem;
-  object-fit: contain;
-}
 
 .footer-title {
   font-size: 1.05rem;
@@ -1972,16 +1870,7 @@ dd {
   .footer-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .brand-subtitle {
-    display: none;
-  }
-}
 
-@media (max-width: 450px) {
-  .replay-label,
-  .meta-pill {
-    display: none;
-  }
 }
 
 @media (max-width: 360px) {
@@ -2003,38 +1892,6 @@ dd {
   }
 }
 
-/* Decorative energy layers never intercept content or pointer input. */
-.header-atmosphere {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: linear-gradient(110deg, var(--brand-bg) 15%, var(--aurora-mid) 65%, var(--brand-bg));
-}
-.header-inner { position: relative; }
-.page-header::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
-  height: 2px;
-  pointer-events: none;
-  background: linear-gradient(90deg, var(--c-amber) 10%, var(--c-teal) 45%, var(--c-blue) 70%, var(--c-amber) 90%);
-  background-size: 220% 100%;
-  animation: energy-flow 12s linear infinite;
-}
-@keyframes energy-flow { to { background-position: -220% 0; } }
-.brand-sheen { display: block; }
-.brand-sheen::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: inherit;
-  mask: url('/logo-full-light.png') center / 100% 100% no-repeat;
-  opacity: 0.3;
-  pointer-events: none;
-}
 .count-up-stable { position: relative; display: inline-block; }
 .count-up-stable:has([data-counting]) { color: transparent; }
 .count-up-decoration[data-counting]::after {
@@ -2069,8 +1926,7 @@ dd {
   .summary-cards > div:hover::after, .comparison-card:hover::after, .forecast-metrics > div:hover::after { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-header::after { animation: none; }
-  .brand-sheen::after { display: none; }
+
   .summary-cards > div, .summary-cards > div:hover, .comparison-card, .forecast-metrics > div {
     transform: none;
     transition: none;
@@ -2124,10 +1980,6 @@ dd {
 :root[data-theme="dark"] .chat-composer textarea::placeholder { color: var(--placeholder); }
 .recharts-cartesian-axis-line, .recharts-cartesian-axis-tick-line { stroke: var(--line-strong); }
 .recharts-tooltip-cursor { stroke: var(--line-strong); fill: var(--line); }
-@media (max-width: 450px) {
-  .header-inner { flex-wrap: nowrap; gap: 0.5rem; }
-  .header-meta { flex-shrink: 0; }
-}
 
 /* Historical what-if tools share the existing theme and chart tokens. */
 .what-if-panel { margin-top: 1.25rem; min-width: 0; }
@@ -2150,9 +2002,7 @@ dd {
 .cloud-chart { height: clamp(280px, 42vh, 400px); }
 .what-if-panel :is(p, legend, label) { overflow-wrap: anywhere; }
 .what-if-panel > details > section { margin-top: 1rem; }
-button.demo-toggle { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font: inherit; font-size: 0.75rem; }
-.demo-toggle[aria-pressed="true"] { border-color: var(--c-amber); }
-.demo-toggle:focus-visible { outline: 2px solid var(--c-amber); outline-offset: 3px; }
+
 /* Inside the sticky header: stack above the aurora background layer, or it paints over the guide. */
 .demo-guide { position: relative; z-index: 2; margin-top: 0.7rem; padding: 0.7rem max(1rem, calc((100vw - 1360px) / 2)); background: var(--surface); color: var(--text-primary); border-top: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: space-between; gap: 1rem; box-shadow: var(--shadow-sm); }
 .demo-guide > div { min-width: 0; }
@@ -2167,11 +2017,6 @@ button.demo-toggle { display: inline-flex; align-items: center; min-height: 44px
   .demo-actions { margin-top: 0.5rem; }
   .app-shell:has(.demo-guide) .page-body { padding-bottom: 20rem; }
   body:has(.demo-chat-step) .chat-panel { bottom: calc(116px + var(--demo-guide-height, 174px) + env(safe-area-inset-bottom, 0px)); top: 0; right: 0; width: 100%; max-width: 100%; height: calc(100dvh - 116px - var(--demo-guide-height, 174px) - env(safe-area-inset-bottom, 0px)); max-height: none; }
-}
-@media (max-width: 450px) {
-  .brand-logo { max-width: 145px; height: 2.3rem; width: auto; }
-  .brand-name { font-size: 1.3rem; }
-  .header-meta { gap: 0.4rem; }
 }
 
 /* Leave the measured demo card and launcher space clear, even on short phones.
@@ -2234,3 +2079,47 @@ button.demo-toggle { display: inline-flex; align-items: center; min-height: 44px
   .page-tabs { gap: 0.15rem; padding: 0.2rem; }
   .page-tabs button { padding: 0.5rem 0.25rem; font-size: 0.68rem; }
 }
+
+/* ---------- Shared design system: the dashboard in the home page's language ----------
+   Same gutter, radii, pill controls and type as the home page (tokens in :root). The dashboard stays a
+   dense control panel: no extra decoration, only one shape scale. */
+.container-wrap { --page-gutter: var(--site-gutter); }
+.dashboard-nav .demo-guide { margin-top: 0; }
+
+.page-title { margin: 0.2rem 0 1rem; }
+.page-title h1 { font-size: clamp(1.5rem, 2.4vw, 1.95rem); letter-spacing: -0.03em; }
+.page-title p { margin: 0.3rem 0 0; color: var(--text-secondary); font-size: 0.92rem; }
+
+/* Large surfaces take the home page's card radius; cards inside them the medium one. */
+.panel, .day-toolbar { border-radius: var(--radius-lg); }
+.honesty-strip, .summary-cards > div, .weight-control, .chart-frame, .comparison-card, .forecast-metrics > div { border-radius: var(--radius-md); }
+
+/* Tabs: the same pills as the home page's buttons. */
+.page-tabs { border-radius: var(--radius-pill); padding: 0.3rem; }
+.page-tabs button { border-radius: var(--radius-pill); }
+@media (min-width: 521px) { .page-tabs button { padding-inline: 1.15rem; } }
+
+/* KPI values: the body font with tabular figures, as on the home page. */
+.summary-cards dd {
+  font-family: var(--font-sans); font-variant-numeric: tabular-nums;
+  font-size: clamp(1.55rem, 2.3vw, 1.95rem); font-weight: 700; letter-spacing: -0.025em; line-height: 1.15;
+}
+
+.footer-lockup { margin-bottom: 0.75rem; color: var(--footer-text); }
+
+/* The selected pill slides between options (hooks/useSlidingIndicator). Without a measured layout the
+   attribute is absent and the selected button keeps the fill defined above. */
+.page-tabs, .segmented-control { position: relative; isolation: isolate; }
+[data-indicator="on"]::before {
+  content: ''; position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none;
+  width: var(--ind-w); height: var(--ind-h); transform: translate(var(--ind-x), var(--ind-y));
+  border-radius: var(--radius-pill); background: var(--c-blue); box-shadow: 0 2px 8px -2px var(--active-shadow);
+  transition: transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1), width 220ms cubic-bezier(0.3, 0.7, 0.2, 1),
+    height 220ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+/* Hover included, or the hover rule would paint link-blue text on the blue pill. */
+[data-indicator="on"] > button:is([aria-selected="true"], [aria-pressed="true"]),
+[data-indicator="on"] > button:is([aria-selected="true"], [aria-pressed="true"]):hover {
+  background: transparent; border-color: transparent; box-shadow: none; color: var(--on-accent);
+}
+@media (prefers-reduced-motion: reduce) { [data-indicator="on"]::before { transition: none; } }

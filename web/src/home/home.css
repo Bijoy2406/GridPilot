@@ -7,9 +7,9 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 }
 
 .home {
-  --home-gutter: clamp(16px, 5vw, 72px);
-  --home-nav-h: 68px;
-  --home-radius: 20px;
+  --home-gutter: var(--site-gutter);
+  --home-nav-h: var(--nav-h);
+  --home-radius: var(--radius-lg);
   --home-good: var(--success);
   --home-solar: var(--c-amber);
   position: relative;
@@ -25,31 +25,9 @@ html:has(.home) { scroll-snap-type: y mandatory; }
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-/* ---------- Top bar ---------- */
-.home-nav {
-  position: fixed; z-index: 40; top: 0; left: 0; right: 0; height: var(--home-nav-h);
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 var(--home-gutter);
-  background: color-mix(in srgb, var(--bg-page) 90%, transparent);
-  backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border-bottom: 1px solid var(--line);
-}
-.home-nav-brand {
-  display: inline-flex; align-items: center; gap: 0.6rem; color: var(--text-primary); text-decoration: none;
-  font-weight: 600; font-size: 1.15rem; letter-spacing: -0.01em;
-}
-.home-nav-brand img { width: 32px; height: 32px; }
-.home-nav-brand strong { color: var(--c-amber); font-weight: 700; }
-.home-nav-actions { display: flex; align-items: center; gap: 0.75rem; }
-.home-nav .theme-toggle {
-  flex-basis: 42px; width: 42px; height: 42px; border-color: var(--line-strong); color: var(--text-primary); background: var(--surface);
-}
-.home-nav .theme-toggle:hover { background: var(--surface-tint); }
-.home-nav-link {
-  display: inline-flex; align-items: center; gap: 0.45rem; min-height: 42px; padding: 0 1rem; border-radius: 999px;
-  color: var(--text-primary); text-decoration: none; font-weight: 600; font-size: 0.95rem;
-  border: 1px solid var(--line-strong); background: var(--surface); transition: background 0.2s, border-color 0.2s;
-}
-.home-nav-link:hover { background: var(--surface-tint); border-color: var(--c-blue); }
+/* ---------- Top bar (shared SiteNav, components/site-nav.css) ---------- */
+/* Over the hero here, so it is fixed rather than sticky. */
+.home-nav { position: fixed; }
 
 /* ---------- Section dots ---------- */
 .home-dots { position: fixed; z-index: 35; right: clamp(10px, 1.6vw, 28px); top: 50%; transform: translateY(-50%); }
@@ -109,7 +87,7 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 .home-button--primary:hover { transform: translateY(-1px); box-shadow: 0 14px 32px -10px color-mix(in srgb, var(--c-amber) 90%, transparent); }
 .home-button--ghost { color: var(--text-primary); background: color-mix(in srgb, var(--surface) 85%, transparent); border: 1px solid var(--line-strong); }
 .home-button--ghost:hover { border-color: var(--c-blue); background: var(--surface); }
-.home-button:focus-visible, .home-nav-link:focus-visible, .home-nav-brand:focus-visible { outline: 3px solid var(--c-blue); outline-offset: 3px; }
+.home-button:focus-visible { outline: 3px solid var(--c-blue); outline-offset: 3px; }
 
 /* ---------- 1. Hero ---------- */
 .home-hero { padding: 0; align-items: stretch; overflow: hidden; }
@@ -266,7 +244,6 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 
 /* ---------- Short projector screens (1366×768 and similar) ---------- */
 @media (min-width: 641px) and (max-height: 820px) {
-  .home { --home-nav-h: 60px; }
   .home-head { margin-bottom: 1.25rem; }
   .home-title { font-size: clamp(1.9rem, 2.6vw + 0.6rem, 2.9rem); }
   .home-sub { margin-top: 0.6rem; font-size: 1.05rem; }
@@ -301,11 +278,6 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 
 /* ---------- Phone ---------- */
 @media (max-width: 640px) {
-  .home { --home-nav-h: 56px; --home-gutter: 16px; }
-  .home-nav-brand { font-size: 1rem; }
-  .home-nav-brand img { width: 28px; height: 28px; }
-  .home-nav .theme-toggle { flex-basis: 40px; width: 40px; height: 40px; }
-  .home-nav-link { min-height: 40px; padding: 0 0.85rem; font-size: 0.9rem; }
   .home-dots { display: none; }
   .home-section { min-height: 0; padding: calc(var(--home-nav-h) + 2.25rem) var(--home-gutter) 3rem; }
   .home-cards--3, .home-cards--4, .home-steps { grid-template-columns: 1fr; }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture } from './test/backtestFixture'
+import { fakeLayout } from './test/layout'
 
 // The real view is lazy and pulls in three.js; jsdom never imports it.
 vi.mock('./campus/CampusView', () => ({
@@ -30,11 +31,24 @@ function mockApi(plan = planFixture(), dayList = days) {
 }
 
 describe('schedule dashboard', () => {
-  it('has a link to the home page', async () => {
+  it('links the logo to the home page, with no separate Home button', async () => {
     mockApi()
     render(<App />)
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
+    const nav = screen.getByRole('banner')
+    expect(within(nav).getByRole('link', { name: 'Gridpilot AI home' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'Dispatch dashboard' })).toBeInTheDocument()
     await screen.findByText('152,703')
+  })
+
+  it('slides the selected pill under the view tabs', async () => {
+    const restore = fakeLayout(80)
+    try {
+      mockApi()
+      render(<App />)
+      await screen.findByText('152,703')
+      expect(screen.getByRole('tablist', { name: 'Gridpilot AI views' })).toHaveAttribute('data-indicator', 'on')
+    } finally { restore() }
   })
 
   it('gives the schedule its own workspace and renders the floating chat outside the tab layout', async () => {
