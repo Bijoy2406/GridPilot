@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { CalendarClock, MessageCircleQuestion, SunMedium } from 'lucide-react'
+import EnergyFlow from './EnergyFlow'
 import Title from './Title'
 
 const STEPS = [
@@ -16,6 +17,7 @@ export default function SolutionSection({ id, headingId }: { id: string; heading
         <Title id={headingId} text="What Gridpilot AI does" />
         <p className="home-sub">An AI plan for tomorrow, in three steps.</p>
       </header>
+      <EnergyFlow />
       {/* A "how it works" timeline: the rail fills and each step lights up in turn once the slide is on screen. */}
       <div className="home-timeline">
       <div className="home-rail" aria-hidden="true"><span className="home-rail-fill" /></div>

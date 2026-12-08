@@ -160,6 +160,64 @@ html:has(.home) { scroll-snap-type: y mandatory; }
   background: linear-gradient(90deg, var(--c-amber), color-mix(in srgb, var(--c-amber) 20%, transparent));
 }
 
+/* ---------- 3. Energy-flow diagram: sources, planner, factory (sections/EnergyFlow) ---------- */
+.home-flow {
+  display: grid; grid-template-columns: 10.5rem minmax(2rem, 1.3fr) auto minmax(2rem, 1fr) auto; align-items: stretch;
+  height: clamp(10rem, 21vh, 13rem); margin: 0 0 clamp(1rem, 2.5vh, 1.75rem);
+}
+/* Four equal rows with no gap, so each line starts level with its source. */
+.home-flow-sources { list-style: none; margin: 0; padding: 0; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); }
+.home-flow-sources li {
+  align-self: center; display: flex; align-items: center; gap: 0.55rem; padding: 0.25rem 0.8rem; border-radius: var(--radius-pill);
+  font-size: 0.92rem; font-weight: 600; background: var(--surface); border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+}
+.home-flow-sources svg { width: 17px; height: 17px; color: var(--tone); }
+.home-flow--solar { --tone: var(--c-amber); }
+.home-flow--battery { --tone: var(--c-teal); }
+.home-flow--grid { --tone: var(--c-blue); }
+.home-flow--generator { --tone: var(--c-orange); }
+.home-flow--plan { --tone: var(--c-amber); }
+.home-flow-beams { position: relative; min-width: 0; }
+.home-flow-beams svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.home-flow-track { stroke: color-mix(in srgb, var(--tone) 30%, transparent); stroke-width: 1.5; }
+.home-flow-beam { stroke: var(--tone); stroke-width: 2.5; stroke-linecap: round; opacity: 0.6; }
+.home-flow-glow { stroke: var(--tone); stroke-width: 8; stroke-linecap: round; opacity: 0; }
+.home-flow-node {
+  align-self: center; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; margin: 0; min-width: 10rem;
+  padding: 0.75rem 1.1rem; border-radius: var(--radius-md); text-align: center; background: var(--surface);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow-sm);
+}
+.home-flow-node img { width: 34px; height: 34px; }
+.home-flow-node svg { width: 34px; height: 34px; stroke-width: 1.6; color: var(--text-primary); }
+.home-flow-node strong { font-size: 1rem; line-height: 1.35; }
+.home-flow-node span { font-size: 0.8rem; line-height: 1.35; color: var(--muted); }
+.home-flow-node--planner {
+  border-color: color-mix(in srgb, var(--c-amber) 55%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-amber) 12%, transparent), var(--shadow-sm);
+}
+/* The sources take turns (0.8 s apart); the line to the factory never rests. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-flow-beam, .home-flow-glow {
+    stroke-dasharray: 18 100; stroke-dashoffset: 18;
+    animation: home-flow 3.2s linear calc(var(--turn, 0) * 0.8s) infinite;
+  }
+  .home-flow-beam { opacity: 1; }
+  .home-flow-glow { opacity: 0.22; }
+  .home-flow--plan :is(.home-flow-beam, .home-flow-glow) { animation: home-flow-steady 1.4s linear infinite; }
+}
+/* A source's light crosses in 60 % of its turn, then waits. */
+@keyframes home-flow { 60%, 100% { stroke-dashoffset: -100; } }
+@keyframes home-flow-steady { to { stroke-dashoffset: -100; } }
+@media (max-width: 640px) {
+  .home-flow { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 2.5rem auto 1.75rem auto; justify-items: center; height: auto; }
+  .home-flow-sources { width: 100%; grid-template-rows: none; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-flow-sources li { justify-self: center; flex-direction: column; gap: 0.15rem; width: calc(100% - 6px); padding: 0.4rem 0.1rem; border-radius: var(--radius-sm); font-size: 0.72rem; }
+  .home-flow-beams { width: 100%; }
+}
+@media (min-width: 641px) and (max-height: 820px) {
+  .home-flow { height: 10rem; margin-bottom: 1rem; }
+}
+
 /* ---------- 4. Proof ---------- */
 .home-proof-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(1rem, 1.6vw, 1.5rem); }
 .home-outage, .home-year, .home-stats { border-radius: var(--home-radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-sm); padding: clamp(1.1rem, 1.8vw, 1.75rem); }
