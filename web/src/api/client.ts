@@ -6,6 +6,7 @@ export type CloudRequest = Schemas['CloudRequest']
 export type CloudResponse = Schemas['CloudResponse']
 export type SlotOverride = Schemas['SlotOverride']
 export type DayInfo = Schemas['DayInfo']
+export type WeatherResponse = Schemas['WeatherResponse']
 type ValidationDetail = Schemas['ValidationError']
 
 export type ApiError =
@@ -116,6 +117,8 @@ export function createApiClient(
         ? '/backtest/days' : `/backtest/days?weight=${query.weight}`, 'GET', undefined, signal),
     explain: (body: Schemas['ExplainRequest'], signal?: AbortSignal) => request<Schemas['ExplainResponse']>('/explain', 'POST', body, signal),
     health: (signal?: AbortSignal) => request<Schemas['HealthResponse']>('/health', 'GET', undefined, signal),
+    weather: (date: string, signal?: AbortSignal) =>
+      request<WeatherResponse>(`/weather/${encodeURIComponent(date)}`, 'GET', undefined, signal),
   }
 }
 

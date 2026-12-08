@@ -1105,3 +1105,28 @@ def test_risk_failing_whatifs_are_not_labelled_safe(dirs):
         assert not cloud["after"]["safe"] and not cloud["before"]["safe"]
         assert any("Risk check failed" in b for b in cloud["banners"])
 
+
+# ---------------------------------------------------------------------------------------------- weather
+
+
+def test_weather_returns_observed_hours_for_a_history_day(shared):
+    _, c = shared
+    r = c.get("/weather/2024-06-03")  # inside the committed one-week sample
+    assert r.status_code == 200
+    body = r.json()
+    assert body["available"] is True and body["source"] == "sample"
+    assert [h["hour"] for h in body["hours"]] == list(range(24))
+    for h in body["hours"]:
+        assert 0 <= h["cloud_cover_pct"] <= 100 and 0 <= h["relative_humidity_pct"] <= 100
+    assert "no rainfall" in body["note"]
+
+
+def test_weather_outside_the_history_is_unavailable(shared):
+    _, c = shared
+    body = c.get("/weather/2026-01-01").json()
+    assert body == {**body, "available": False, "source": "none", "hours": []}
+
+
+def test_weather_rejects_a_malformed_date(shared):
+    _, c = shared
+    assert c.get("/weather/2024-13-40").status_code == 422

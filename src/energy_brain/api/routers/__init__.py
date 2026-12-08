@@ -1,7 +1,7 @@
 """One router per resource (#21). Later issues add their own module here and include it in ``app.py``:
 #22 cloud event, #23 Pareto frontier, #25 operator override, #26 PDF report."""
 
-from energy_brain.api.routers import backtest, days, explain, health, plan, report, transcribe
+from energy_brain.api.routers import backtest, days, explain, health, plan, report, transcribe, weather
 
 ROUTERS = [
     health.router,
@@ -11,6 +11,7 @@ ROUTERS = [
     explain.router,
     report.router,
     transcribe.router,
+    weather.router,
 ]
 
 __all__ = ["ROUTERS"]

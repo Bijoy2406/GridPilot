@@ -78,6 +78,14 @@ validates when it loads. The API adds **tomorrow**, which always uses a fallback
 *predicted*: `model` only if `data/processed` and `models/` exist and the date is between 2022-01-08 and
 2024-12-31. After planning it is the plan's actual tier (`forecast_tier_source: "planned"`).
 
+### `GET /weather/{date}`
+
+Observed hourly weather for one day, used only to paint the campus view's sky (the planner never reads it):
+`{date, available, source, hours: [{hour, cloud_cover_pct, relative_humidity_pct}], note}`. It comes from
+`data/processed/weather.parquet` (NASA POWER + Open-Meteo history, 2022–2024), or the committed one-week sample.
+`available` is `false` (and `hours` empty) for dates outside the history. No rainfall is recorded, so the
+frontend's rain is labelled as an illustration (monsoon months, cloud ≥ 90 %, humidity ≥ 85 %).
+
 ### `POST /plan`
 
 ```bash

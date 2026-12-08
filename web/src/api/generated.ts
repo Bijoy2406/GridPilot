@@ -199,6 +199,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/weather/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observed weather for a day
+         * @description Hourly observed cloud cover and humidity for the campus view's sky (presentation only; the planner
+         *     never reads it). `available` is false when the weather history has no data for the date (e.g. after
+         *     2024).
+         */
+        get: operations["weather_weather__day__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pareto": {
         parameters: {
             query?: never;
@@ -1356,6 +1378,56 @@ export interface components {
             /** Errors */
             errors: number;
         };
+        /** WeatherHour */
+        WeatherHour: {
+            /**
+             * Hour
+             * @description local clock hour (site time), 0..23
+             */
+            hour: number;
+            /**
+             * Cloud Cover Pct
+             * @description observed cloud cover, percent
+             */
+            cloud_cover_pct: number;
+            /**
+             * Relative Humidity Pct
+             * @description observed relative humidity, percent
+             */
+            relative_humidity_pct: number;
+        };
+        /**
+         * WeatherResponse
+         * @description Observed historical weather for one day, for the campus view's sky; not a forecast and not live.
+         */
+        WeatherResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Available
+             * @description false when the weather history has no hours for this date
+             */
+            available: boolean;
+            /**
+             * Source
+             * @description which weather file the hours came from
+             * @enum {string}
+             */
+            source: "processed" | "sample" | "none";
+            /**
+             * Hours
+             * @description one entry per hour present in the history (usually 24)
+             */
+            hours: components["schemas"]["WeatherHour"][];
+            /**
+             * Note
+             * @description what the data is and is not (no rainfall is recorded)
+             */
+            note: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1775,6 +1847,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    weather_weather__day__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeatherResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -597,6 +597,50 @@
         }
       }
     },
+    "/weather/{day}": {
+      "get": {
+        "tags": [
+          "weather"
+        ],
+        "summary": "Observed weather for a day",
+        "description": "Hourly observed cloud cover and humidity for the campus view's sky (presentation only; the planner\nnever reads it). `available` is false when the weather history has no data for the date (e.g. after\n2024).",
+        "operationId": "weather_weather__day__get",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pareto": {
       "get": {
         "tags": [
@@ -2931,6 +2975,83 @@
           "errors"
         ],
         "title": "WarmupStatus"
+      },
+      "WeatherHour": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "description": "local clock hour (site time), 0..23"
+          },
+          "cloud_cover_pct": {
+            "type": "number",
+            "title": "Cloud Cover Pct",
+            "description": "observed cloud cover, percent"
+          },
+          "relative_humidity_pct": {
+            "type": "number",
+            "title": "Relative Humidity Pct",
+            "description": "observed relative humidity, percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hour",
+          "cloud_cover_pct",
+          "relative_humidity_pct"
+        ],
+        "title": "WeatherHour"
+      },
+      "WeatherResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "false when the weather history has no hours for this date"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "processed",
+              "sample",
+              "none"
+            ],
+            "title": "Source",
+            "description": "which weather file the hours came from"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherHour"
+            },
+            "type": "array",
+            "title": "Hours",
+            "description": "one entry per hour present in the history (usually 24)"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "description": "what the data is and is not (no rainfall is recorded)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "available",
+          "source",
+          "hours",
+          "note"
+        ],
+        "title": "WeatherResponse",
+        "description": "Observed historical weather for one day, for the campus view's sky; not a forecast and not live."
       }
     }
   }
