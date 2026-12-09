@@ -63,19 +63,20 @@ it('sends exact suggestions with selected date and solved weight; shows verified
     body: JSON.stringify({ date: '2024-07-02', w: 0.31, question: questions[0] }), signal: expect.any(AbortSignal),
   }))
   expect(screen.getByText('Day 2024-07-02, w = 0.50')).toBeInTheDocument()
-  const mark = screen.getByRole('button', { name: '269.8 kW: get_slot -> generator_kw (number)' })
+  const mark = screen.getByRole('button', { name: '269.8 kW: checked against the plan' })
   expect(mark).toHaveAttribute('tabindex', '0')
-  expect(mark).toHaveAttribute('title', 'get_slot -> generator_kw (number)')
+  // One plain-language hint only: no tool or field names, and no second (browser) tooltip on top of it.
+  expect(mark).not.toHaveAttribute('title')
   await waitFor(() => expect(input).toHaveFocus())
   expect(mark.tagName).toBe('MARK')
   act(() => mark.focus())
-  expect(screen.getByRole('tooltip')).toHaveTextContent('get_slot -> generator_kw (number)')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Checked against the plan')
   fireEvent.keyDown(mark, { key: 'Escape' })
   fireEvent.click(mark)
-  expect(screen.getByRole('tooltip')).toHaveTextContent('get_slot -> generator_kw (number)')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Checked against the plan')
   fireEvent.keyDown(mark, { key: 'Escape' })
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-  // The bulky "Sources" dropdown was removed; each number's source stays available in its tooltip.
+  // The bulky "Sources" dropdown was removed; each checked number only says it was checked against the plan.
   expect(screen.queryByText('Sources')).not.toBeInTheDocument()
 })
 
@@ -103,7 +104,7 @@ it('shows banners first, stored metadata and live failure', async () => {
   expect(screen.getByText('Live call failed: timeout')).toBeInTheDocument()
   const warning = screen.getByText('NOT SAFE TO EXECUTE')
   expect(warning.closest('.warning')).toHaveTextContent('Forecast fallback used.')
-  expect(warning.compareDocumentPosition(screen.getByRole('button', { name: '269.8 kW: get_slot -> generator_kw (number)' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(warning.compareDocumentPosition(screen.getByRole('button', { name: '269.8 kW: checked against the plan' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('warns about unverified numbers without formatting them', async () => {
