@@ -9,17 +9,20 @@ import WeightSlider from './components/WeightSlider'
 import ExplainerPanel from './components/ExplainerPanel'
 import BacktestView from './components/BacktestView'
 import TradeoffView from './components/TradeoffView'
-import { PlanSkeleton, SelectSkeleton } from './components/Skeleton'
+import { PlanSkeleton } from './components/Skeleton'
 import { createBacktestData } from './backtest/data'
 import type { BacktestData } from './backtest/data'
 import BrandLogo from './components/BrandLogo'
 import SiteNav from './components/SiteNav'
 import DotBackdrop from './components/DotBackdrop'
-import { useSlidingIndicator } from './hooks/useSlidingIndicator'
+import ViewTabs from './components/ViewTabs'
+import type { Tab } from './components/views'
+import DaySelector from './components/DaySelector'
 import { useDashboardMotion } from './hooks/useDashboardMotion'
 import ThemeToggle from './components/ThemeToggle'
 import { useDocumentTheme } from './hooks/useDocumentTheme'
 import './App.css'
+import './dashboard.css'
 
 const CampusView = lazy(() => import('./campus/CampusView'))
 
@@ -70,8 +73,6 @@ function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits }: { d
   </>
 }
 
-type Tab = 'plan' | 'campus' | 'backtest' | 'tradeoff'
-const tabOrder: Tab[] = ['plan', 'campus', 'tradeoff', 'backtest']
 const hashTab = (): Tab => window.location.hash === '#tradeoff' ? 'tradeoff' : window.location.hash === '#campus' ? 'campus' : ['#backtest', '#limits'].includes(window.location.hash) ? 'backtest' : 'plan'
 
 export default function App() {
@@ -83,8 +84,6 @@ export default function App() {
   const shell = useRef<HTMLDivElement>(null)
   const theme = useDocumentTheme()
   useDashboardMotion(shell, tabs.tab)
-  const tabButtons = useRef<(HTMLButtonElement | null)[]>([])
-  const tabsIndicator = useSlidingIndicator()
   const [days, setDays] = useState<ApiResult<DayInfo[]> | null>(null)
   const [selectedDate, setSelectedDate] = useState('')
   const [weight, setWeight] = useState(0.5)
@@ -182,35 +181,13 @@ export default function App() {
           </svg>
           <span>Synthetic load, simulated PV, synthetic outages. Historical replay.</span>
         </p>
-        <main>
-          <div ref={tabsIndicator} className="page-tabs" role="tablist" aria-label="Gridpilot AI views">
-            {["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'].map((label, index) => <button key={label} type="button" role="tab"
-              id={`${tabOrder[index]}-tab`} aria-controls={`${tabOrder[index]}-panel`}
-              aria-selected={tabs.tab === tabOrder[index]} tabIndex={tabs.tab === tabOrder[index] ? 0 : -1}
-              ref={(element) => { tabButtons.current[index] = element }}
-              onClick={() => selectTab(tabOrder[index])} onKeyDown={(event) => {
-                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-                event.preventDefault()
-                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabOrder.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : tabOrder.length - 1)) % tabOrder.length
-                selectTab(tabOrder[next])
-                tabButtons.current[next]?.focus()
-              }}>{label}</button>)}
-          </div>
+        <div className="dash-layout">
+          <aside className="dash-sidebar" aria-label="Dashboard navigation">
+            <ViewTabs active={tabs.tab} onSelect={selectTab} />
+            <DaySelector days={days} selectedDate={selectedDate} onChange={setSelectedDate} />
+          </aside>
+          <main className="dash-main">
           <div role="tabpanel" id="plan-panel" aria-labelledby="plan-tab" hidden={tabs.tab !== 'plan'} tabIndex={0}>
-          <section className="day-toolbar" aria-label="Day selection">
-            <div><h2>Daily overview</h2><p className="muted">Review the planner’s cost and carbon results.</p></div>
-            {!days && <div className="day-field"><p role="status" className="skeleton-status">Loading days…</p><SelectSkeleton /></div>}
-            {days && !days.ok && days.error.kind !== 'aborted' && <p className="warning" role="alert">{days.error.message}</p>}
-            {days?.ok && (days.data.length > 0 ? (
-              <div className="day-field">
-                <label htmlFor="planning-day">Planning day</label>
-                <select id="planning-day" value={selectedDate} title={selectedDay && `${selectedDay.date} — ${selectedDay.label}`}
-                  onChange={(event) => setSelectedDate(event.target.value)}>
-                  {days.data.map((day) => <option key={day.date} value={day.date}>{day.date} — {day.label}</option>)}
-                </select>
-              </div>
-            ) : <p>No planning days available.</p>)}
-          </section>
           <div className="workspace">
             <section className="panel schedule-panel" aria-labelledby="schedule-title">
               <div className="panel-heading"><h2 id="schedule-title">Schedule dashboard</h2><span className="muted">Daily plan</span></div>
@@ -237,7 +214,8 @@ export default function App() {
           <div role="tabpanel" id="backtest-panel" aria-labelledby="backtest-tab" hidden={tabs.tab !== 'backtest'} tabIndex={0}>
             {tabs.visited.has('backtest') && <BacktestView source={backtestData} limitsRequest={tabs.tab === 'backtest' ? tabs.limitsRequest : 0} onSeeLimits={seeLimits} />}
           </div>
-        </main>
+          </main>
+        </div>
       </div>
       <ExplainerPanel demoAsk={demoStep === 4} askRequest={askRequest} date={selectedDate} weight={shownPlan?.response.date === selectedDate && shownPlan.requestedWeight === weight ? shownPlan.response.weight : weight} />
       <footer className="site-footer">

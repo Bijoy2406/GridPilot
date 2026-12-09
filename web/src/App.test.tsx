@@ -41,6 +41,28 @@ describe('schedule dashboard', () => {
     await screen.findByText('152,703')
   })
 
+  it('moves between the views with the arrow keys, up and down as well as left and right', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByText('152,703')
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    fireEvent.keyDown(tab("Today's plan"), { key: 'ArrowDown' })
+    expect(tab('Campus 3D')).toHaveAttribute('aria-selected', 'true')
+    expect(tab('Campus 3D')).toHaveFocus()
+    fireEvent.keyDown(tab('Campus 3D'), { key: 'ArrowUp' })
+    fireEvent.keyDown(tab("Today's plan"), { key: 'ArrowUp' })
+    expect(tab('Backtest results')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('puts the planning day beside the views, not in a card of its own above the plan', async () => {
+    mockApi()
+    render(<App />)
+    const sidebar = screen.getByRole('complementary', { name: 'Dashboard navigation' })
+    expect(within(sidebar).getByRole('tablist', { name: 'Gridpilot AI views' })).toBeInTheDocument()
+    expect(await within(sidebar).findByRole('combobox', { name: 'Planning day' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Daily overview' })).toBeNull()
+  })
+
   it('slides the selected pill under the view tabs', async () => {
     const restore = fakeLayout(80)
     try {

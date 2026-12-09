@@ -1,16 +1,12 @@
 import type { PlanResponse } from '../api/client'
-import { baselines, useBacktestDays } from '../backtest/data'
+import { baselines } from '../backtest/data'
 import type { BacktestData } from '../backtest/data'
 import { compareDailyCost, savingWords } from '../backtest/comparison'
 import { formatBdt, formatKg } from '../formatting'
+import { useSameDay } from './useSameDay'
 
 export default function SameDayComparison({ plan, source, selectedDate, onSeeLimits }: { plan: PlanResponse; source: BacktestData; selectedDate: string; onSeeLimits: () => void }) {
-  const outside = selectedDate < '2024-01-01' || selectedDate > '2024-12-31'
-  const current = plan.date === selectedDate
-  const supported = [0, 0.5, 1].includes(plan.weight)
-  const result = useBacktestDays(source, !outside && supported && current ? plan.weight : null)
-  const day = result?.ok && Array.isArray(result.data.days) ? result.data.days.find((row) => row.date === selectedDate) : undefined
-  const explanation = outside ? 'Date outside the backtest.' : !current ? `Waiting for the solved plan for ${selectedDate}.` : !supported ? 'Move the slider to 0, 0.5 or 1 to compare this day.' : null
+  const { current, result, day, explanation } = useSameDay(plan, source, selectedDate)
   return <section className="same-day-card chart-section" aria-label="Baseline vs Gridpilot AI, same day">
     <h3>Baseline vs Gridpilot AI, same day</h3>
     <p className="muted">synthetic data, 2024 replay · {selectedDate}{current && ` · solved w = ${plan.weight}`}</p>
