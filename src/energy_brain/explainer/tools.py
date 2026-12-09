@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from energy_brain.explainer.context import PlanContext
+from energy_brain.explainer.overview import OVERVIEW, OVERVIEW_NOTE
 from energy_brain.forecast import parse_note as parse_forecast_note
 from energy_brain.planner import is_safe, rules
 from energy_brain.risk import parse_reason
@@ -133,6 +134,13 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "Backtest of 2024 vs the two named baselines: year totals and this date's row, if present.",
         _NONE,
     ),
+    _decl(
+        "get_system_overview",
+        "What Gridpilot AI is and how it works: the problem, the agents, why the plan saves energy and "
+        "money, safety and honesty, who it is for, and what the dashboard shows. Use it for general "
+        "questions about the system, not for numbers of this plan.",
+        _NONE,
+    ),
 ]
 
 TOOL_NAMES = tuple(d["function"]["name"] for d in TOOL_DECLARATIONS)
@@ -204,6 +212,7 @@ class ExplainerTools:
             "get_risk_log": self.get_risk_log,
             "get_forecast_note": self.get_forecast_note,
             "get_backtest_totals": self.get_backtest_totals,
+            "get_system_overview": self.get_system_overview,
         }
 
     # ------------------------------------------------------------------ dispatch
@@ -623,6 +632,12 @@ class ExplainerTools:
                 "fallback_used": note is not None,
                 "note": parse_signal_note(note) or ({"text": note} if note else None),
             },
+        }
+
+    def get_system_overview(self) -> dict[str, Any]:
+        return {
+            "note": OVERVIEW_NOTE,
+            "sections": [{"topic": topic, "text": text} for topic, text in OVERVIEW],
         }
 
     def get_backtest_totals(self) -> dict[str, Any]:

@@ -353,7 +353,7 @@ The question is about the **same cached plan** that `/plan` returns for (date, w
   "provenance": [{"text": "152 703 BDT", "kind": "number", "tool": "get_plan_summary",
                   "field": "totals.cost_bdt", "call": 0}],
   "unverified_numbers": [], "rounds": 2, "model": "openai/gpt-oss-120b",
-  "prompt_version": "explainer_system v3 (2026-11-18)",
+  "prompt_version": "explainer_system v4 (2026-12-09)",
   "date": "2024-07-02", "weight": 0.5, "weight_requested": 0.5,
   "cached": true, "cached_recorded_at": "2026-11-18T16:32:20+06:00", "cached_model": "openai/gpt-oss-120b",
   "live_error": null
