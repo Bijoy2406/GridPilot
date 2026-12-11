@@ -4,7 +4,7 @@ import type { KpiDelta } from './kpiDeltas'
 import Sparkline from './Sparkline'
 
 export interface KpiTileProps {
-  /** The name with its unit, e.g. "Cost · BDT". */
+  /** The name with its unit, e.g. "Planned cost · BDT". */
   label: string
   value: ReactNode
   delta?: KpiDelta

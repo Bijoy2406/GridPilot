@@ -1,9 +1,6 @@
 import type { ComparisonFact } from '../homeFacts'
 import AnimatedValue from '../../components/AnimatedValue'
-import BorderGlow from '../../fx/BorderGlow'
 import { formatBdt, formatHours, formatKg } from '../../formatting'
-import { useDocumentTheme } from '../../hooks/useDocumentTheme'
-import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { LiveValue } from './LiveValue'
 import type { SectionProps } from './types'
 import Title from './Title'
@@ -26,17 +23,19 @@ function Change({ fact, kind }: { fact: ComparisonFact | undefined; kind: 'cost'
 
 export default function ProofSection({ id, headingId, data }: SectionProps) {
   const { status, facts } = data
-  const theme = useDocumentTheme()
-  const reduced = useReducedMotion()
   // The same plan totals homeFacts formats; counting up ends on exactly the dashboard's formatted value.
   const totals = facts ? data.plan?.plan.totals ?? null : null
   const powered = facts?.buildingsPoweredInOutage ?? null
+  const dayCost = facts?.dayDeltas.cost
+  const dayCo2 = facts?.dayDeltas.co2
+  const year = facts?.backtestYear
+  const period = facts?.backtestPeriod
   const rows = facts?.yearCostVsBaseline.map((cost) => ({
     baseline: cost.baseline, cost, co2: facts.yearCo2VsBaseline.find((c) => c.baseline === cost.baseline),
   })) ?? []
   return <section id={id} className="home-section home-proof" aria-labelledby={headingId}>
     <div className="home-inner">
-      <header className="home-head home-reveal">
+      <header className="home-head">
         <p className="home-kicker">03 · Proof</p>
         <Title id={headingId} text="The proof" />
         <p className="home-sub">
@@ -45,36 +44,42 @@ export default function ProofSection({ id, headingId, data }: SectionProps) {
       </header>
 
       <div className="home-proof-grid">
-        <div className="home-outage-wrap home-reveal">
-        <BorderGlow className="home-outage-glow" backgroundColor={theme === 'dark' ? '#0E1B2E' : '#FFFFFF'} borderRadius={20}
-          glowColor="38 92 62" colors={['#F5A623', '#14A38B', '#5B8DEF']} glowIntensity={0.9} fillOpacity={0.3} animated={!reduced}>
-        <div className="home-outage">
-          <p className="home-card-label">Buildings powered during the outage</p>
+        <div className="home-day home-reveal">
+          <h3 className="home-card-label">Buildings powered during the outage</h3>
           <div className="home-outage-compare">
             <div className="home-outage-side home-outage-side--with">
               <span className="home-outage-tag">With Gridpilot AI</span>
-              <LiveValue status={status} value={powered ? `${powered.plan} of ${powered.total}` : null} className="home-big home-big--good" />
+              <LiveValue status={status} value={powered ? `${powered.plan} of ${powered.total}` : null} className="home-big" />
             </div>
             <div className="home-outage-side home-outage-side--without">
-              <span className="home-outage-tag">Without (grid only)</span>
-              <LiveValue status={status} value={powered ? `${powered.gridOnly} of ${powered.total}` : null} className="home-big home-big--dark" />
+              <span className="home-outage-tag">If the site relied on the grid alone</span>
+              <LiveValue status={status} value={powered ? `${powered.gridOnly} of ${powered.total}` : null} className="home-big" />
             </div>
           </div>
+          {powered && <p className="home-proof-note">Gridpilot AI's plan covers the outage with battery and generator.</p>}
+          <h3 className="home-card-label home-day-title">{facts?.dayLabel ?? 'Demo day'}</h3>
+          <dl className="home-stats">
+            <div>
+              <dt>Energy cost for the day</dt>
+              <dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.cost_bdt} format={formatBdt} /> : facts?.dayCostBdt} className="home-stat" /> {facts && <span className="home-unit">BDT</span>}</dd>
+              {dayCost && <dd className="home-day-delta"><span className={`home-change home-change--${dayCost.tone}`}>{dayCost.text}</span></dd>}
+            </div>
+            <div>
+              <dt>CO₂ for the day</dt>
+              <dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.co2_kg} format={formatKg} /> : facts?.dayCo2Kg} className="home-stat" /> {facts && <span className="home-unit">kg</span>}</dd>
+              {dayCo2 && <dd className="home-day-delta"><span className={`home-change home-change--${dayCo2.tone}`}>{dayCo2.text}</span></dd>}
+            </div>
+            <div>
+              <dt>Generator running</dt>
+              <dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.generator_hours} format={formatHours} /> : facts?.generatorHours} className="home-stat" /> {facts && <span className="home-unit">hours</span>}</dd>
+            </div>
+          </dl>
+          {(dayCost || dayCo2) && <p className="home-proof-note">Compared with the solar-first rule on this day (settled).</p>}
+          <p className="home-source">Demo day · simulated Dhaka site data</p>
         </div>
-        </BorderGlow>
-        </div>
-
-        <dl className="home-stats home-reveal">
-          <div><dt>Energy cost for the day</dt><dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.cost_bdt} format={formatBdt} /> : facts?.dayCostBdt} className="home-stat" /> {facts && <span className="home-unit">BDT</span>}</dd></div>
-          <div><dt>CO₂ for the day</dt><dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.co2_kg} format={formatKg} /> : facts?.dayCo2Kg} className="home-stat" /> {facts && <span className="home-unit">kg</span>}</dd></div>
-          <div><dt>Generator running</dt><dd><LiveValue status={status} value={totals ? <AnimatedValue value={totals.generator_hours} format={formatHours} /> : facts?.generatorHours} className="home-stat" /> {facts && <span className="home-unit">hours</span>}</dd></div>
-        </dl>
 
         <div className="home-year home-reveal">
-          <div>
-            <p className="home-card-label">A whole year replayed: Gridpilot AI compared with</p>
-            {facts?.backtestPeriod && <p className="home-year-period">Covers {facts.backtestPeriod}</p>}
-          </div>
+          <h3 className="home-card-label">{period === `every day of ${year}` ? `Across all of ${year}` : period ? `Across ${period}` : 'Historical replay'}</h3>
           {status === 'ready' && rows.length > 0
             ? <table className="home-year-table">
               <thead><tr><th scope="col"><span className="home-sr-only">Rule</span></th><th scope="col">Energy cost</th><th scope="col">CO₂</th></tr></thead>

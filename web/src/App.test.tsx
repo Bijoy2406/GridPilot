@@ -30,14 +30,28 @@ function mockApi(plan = planFixture(), dayList = days) {
   return fetchMock
 }
 
+function planWithOutage(overrides?: Parameters<typeof planFixture>[0]) {
+  const plan = planFixture(overrides)
+  plan.signals.outage.fill(true, 72, 80)
+  plan.plan.schedule.solar_used_kw[72] = 1
+  plan.plan.schedule.battery_discharge_kw[73] = 1
+  plan.plan.schedule.generator_kw[74] = 1
+  return plan
+}
+
 describe('schedule dashboard', () => {
-  it('links the logo to the home page, with no separate Home button', async () => {
+  it('links the header logo and footer Home link to the home page', async () => {
     mockApi()
     render(<App />)
     const nav = screen.getByRole('banner')
     expect(within(nav).getByRole('link', { name: 'Gridpilot AI home' })).toHaveAttribute('href', '/')
-    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
+    expect(within(nav).queryByRole('link', { name: 'Home' })).toBeNull()
+    expect(within(nav).getByText('Historical replay').closest('a, button')).toBeNull()
+    const footer = screen.getByRole('contentinfo')
+    expect(within(footer).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
+    expect(within(footer).getByText('Simulated data · 2024 replay')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Dispatch dashboard' })).toBeInTheDocument()
+    expect(screen.getByText('Dhaka commercial microgrid · 1,000 kWh battery · 96 slots of 15 min')).toBeInTheDocument()
     await screen.findByText('152,703')
   })
 
@@ -79,7 +93,15 @@ describe('schedule dashboard', () => {
     await screen.findByText('152,703')
     const workspace = container.querySelector('.workspace')!
     expect(workspace.children).toHaveLength(1)
-    expect(within(workspace as HTMLElement).getByRole('region', { name: 'Schedule dashboard' })).toBeVisible()
+    expect(within(workspace as HTMLElement).getByRole('region', { name: 'Plan for 2 Jul 2024' })).toBeVisible()
+    const results = screen.getByRole('region', { name: 'Plan results' })
+    const slider = screen.getByRole('slider', { name: 'Cost vs carbon' })
+    // The slider sits inside the plan, after the KPI tiles and before the energy chart, so both stay in view.
+    expect(results).toContainElement(slider)
+    const kpis = within(results).getByText('Planned cost · BDT').closest('dl')!
+    expect(kpis.compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const energy = within(results).getByRole('region', { name: 'Energy supply and demand chart' })
+    expect(slider.compareDocumentPosition(energy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
     expect(screen.getByRole('dialog').closest('[role="tabpanel"]')).toBeNull()
     expect(screen.getByRole('dialog').parentElement).toBe(document.body)
@@ -94,12 +116,14 @@ describe('schedule dashboard', () => {
     expect(picker).toHaveValue('2024-07-02')
     expect(await screen.findByText('152,703')).toBeInTheDocument()
     expect(screen.getByText('9,093')).toBeInTheDocument()
-    expect(screen.getByText('optimal')).toBeInTheDocument()
-    expect(screen.getByText('Safe')).toBeInTheDocument()
+    expect(screen.getByText('Optimal plan')).toBeInTheDocument()
+    const safety = screen.getByText('Safe to execute · no grid outage on this day').closest('.plan-status')!
+    expect(safety).toBeInTheDocument()
+    expect(safety.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/plan', expect.objectContaining({
       method: 'POST', body: '{"date":"2024-07-02","w":0.5}',
     }))
-    expect(screen.getAllByText('Synthetic load, simulated PV, synthetic outages. Historical replay.').length).toBeGreaterThan(0)
+    expect(screen.getByText('Synthetic load, simulated PV, synthetic outages. Historical replay.')).toBeInTheDocument()
   })
 
   it('keeps full planning day labels in the options and selected title', async () => {
@@ -115,6 +139,7 @@ describe('schedule dashboard', () => {
     expect(picker).toHaveAttribute('title', fullLabel)
     await user.selectOptions(picker, '2024-07-01')
     expect(picker).toHaveAttribute('title', '2024-07-01 — Ordinary workday')
+    expect(screen.getByRole('heading', { level: 2, name: 'Plan for 1 Jul 2024' })).toBeInTheDocument()
   })
 
   it('renders both real charts, limits, legends and focusable API totals', async () => {
@@ -123,12 +148,12 @@ describe('schedule dashboard', () => {
     mockApi(plan)
     const { container } = render(<App />)
     const cost = await screen.findByText('152,703')
-    expect(cost.closest('[tabindex="0"]')).toHaveTextContent('BDT')
-    expect(screen.getByText('9,093').closest('[tabindex="0"]')).toHaveTextContent('kg')
+    expect(cost.closest('[tabindex="0"]')).toHaveTextContent('Planned cost · BDT')
+    expect(screen.getByText('9,093').closest('[tabindex="0"]')).toHaveTextContent('Planned CO₂ · kg')
     expect(screen.getByText('2.0').closest('[tabindex="0"]')).toHaveTextContent('h')
-    expect(screen.getByText('cached')).toBeInTheDocument()
-    expect(screen.getByText('Forecast: trained model (model)')).toBeInTheDocument()
+    expect(screen.getByText('Saved plan')).toBeInTheDocument()
     const energy = screen.getByRole('region', { name: 'Energy supply and demand chart' })
+    expect(energy).toHaveAccessibleDescription(/Forecast: trained model$/)
     const battery = screen.getByRole('region', { name: 'Battery state of charge chart' })
     await waitFor(() => expect(energy.querySelectorAll('.recharts-area')).toHaveLength(4))
     expect(energy.querySelector('.recharts-line')).toBeInTheDocument()
@@ -193,14 +218,89 @@ describe('schedule dashboard', () => {
     const warning = await screen.findByRole('alert')
     expect(warning).toHaveTextContent('NOT SAFE TO EXECUTE')
     expect(warning).toHaveTextContent('Diagnostic only')
-    expect(screen.getByText('NOT safe')).toBeInTheDocument()
+    expect(warning).toHaveTextContent('The planner did not confirm every hard constraint for this plan.')
+    const safety = screen.getByText('NOT SAFE TO EXECUTE · see the failed check above').closest('.plan-status')!
+    expect(safety).toBeInTheDocument()
+    expect(safety.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText('DIAGNOSTIC ONLY - NOT SAFE TO EXECUTE')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Energy supply and demand chart' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /execute|run plan/i })).not.toBeInTheDocument()
   })
 
+  it('leads with the safe outage verdict and keeps the settled KPI chips and savings', async () => {
+    mockApi(planWithOutage())
+    render(<App />)
+    const results = await screen.findByRole('region', { name: 'Plan results' })
+    const verdict = await within(results).findByText('Safe to execute · covers the 18:00–20:00 grid outage with solar, battery and generator')
+    const kpis = within(results).getByText('Planned cost · BDT').closest('dl')!
+    expect(verdict.compareDocumentPosition(kpis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const comparison = within(results).getByRole('region', { name: 'Baseline vs Gridpilot AI, same day' })
+    expect(await within(comparison).findByText('Gridpilot AI saves 20 BDT (20.0 % lower cost)')).toBeVisible()
+    expect(within(comparison).queryByText(/Shown for reference only/)).not.toBeInTheDocument()
+    expect(within(kpis).getByText('152,703').closest('.kpi-tile')).toHaveClass('kpi-tile--featured')
+    expect(within(kpis).getByText('20.0% lower')).toBeVisible()
+    expect(within(kpis).getByText('About the same')).toBeVisible()
+    expect(within(kpis).getByText('Carried by solar, battery and generator')).toBeVisible()
+  })
+
+  it('names the Risk checks once and shows unsafe plan numbers as diagnostics', async () => {
+    const first = 'Battery reserve fell below the required margin.'
+    const second = 'Planned supply fell short during the outage.'
+    const plan = planWithOutage({ banners: [first, 'Planner warning'] })
+    plan.plan.risk = { ok: false, reasons: [first, second] }
+    mockApi(plan)
+    render(<App />)
+    const warning = await screen.findByRole('alert', { name: 'Plan warnings' })
+    const heading = within(warning).getByRole('heading', { name: 'NOT SAFE TO EXECUTE' })
+    expect(heading.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(warning).getByText('Failed safety checks:')).toBeVisible()
+    expect(within(warning).getAllByText(first)).toHaveLength(1)
+    expect(within(warning).getByText(second)).toBeVisible()
+    const notes = within(warning).getByText('All planner notes (1)')
+    expect(notes.closest('details')).not.toHaveAttribute('open')
+    expect(within(warning).getByText('Planner warning')).not.toBeVisible()
+    const results = screen.getByRole('region', { name: 'Plan results' })
+    const comparison = within(results).getByRole('region', { name: 'Baseline vs Gridpilot AI, same day' })
+    expect(await within(comparison).findByRole('table')).toBeVisible()
+    expect(within(comparison).getByRole('cell', { name: '80' })).toBeVisible()
+    expect(within(comparison).getByText('Shown for reference only. This plan is not safe to execute.')).toBeVisible()
+    expect(comparison).not.toHaveTextContent(/Gridpilot AI (saves|costs)/)
+    expect(within(results).getByText('152,703').closest('.kpi-tile')).not.toHaveClass('kpi-tile--featured')
+    expect(results.querySelector('.kpi-delta')).not.toBeInTheDocument()
+    expect(within(results).getAllByText('Not compared: this plan is not safe to execute')).toHaveLength(2)
+    expect(within(results).getByText('Planned supply, not verified safe: solar, battery and generator')).toBeVisible()
+    expect(within(results).queryByText('Optimal plan')).not.toBeInTheDocument()
+    expect(within(results).getByRole('region', { name: 'Energy supply and demand chart' }).closest('.diagnostic-charts')).toBeInTheDocument()
+  })
+
+  it('reports the planner status if the unsafe plan has no Risk reasons', async () => {
+    const plan = planFixture({ safe: false })
+    plan.plan.status = 'infeasible'
+    mockApi(plan)
+    render(<App />)
+    expect(await screen.findByText("Failed check: the planner returned status 'infeasible'.")).toBeVisible()
+  })
+
+  it('opens Ask why with the unsafe plan question focused and unsent', async () => {
+    const fetchMock = mockApi(planFixture({ safe: false }))
+    render(<App />)
+    const askWhy = await screen.findByRole('button', { name: 'Ask why' })
+    fireEvent.click(askWhy)
+    const dialog = screen.getByRole('dialog')
+    const composer = within(dialog).getByRole('textbox', { name: 'Ask about the plan' })
+    expect(composer).toHaveValue('Why is this plan not safe to execute?')
+    expect(composer).toHaveFocus()
+    fireEvent.change(composer, { target: { value: 'A different question' } })
+    askWhy.focus()
+    fireEvent.click(askWhy)
+    expect(composer).toHaveValue('Why is this plan not safe to execute?')
+    expect(composer).toHaveFocus()
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/explain'))).toBe(false)
+  })
+
   it('shows all backend banners and forecast/signal fallback notes', async () => {
     mockApi(planFixture({ banners: ['Planner warning'],
+      forecast_source: 'sample',
       forecast_fallback: { used: true, note: 'FALLBACK forecast: sample data', fields: null },
       signal_fallback: { used: true, note: 'FALLBACK signal: analog day', fields: null },
     }))
@@ -209,7 +309,9 @@ describe('schedule dashboard', () => {
     expect(warning).toHaveTextContent('Planner warning')
     expect(warning).toHaveTextContent('FALLBACK forecast: sample data')
     expect(warning).toHaveTextContent('FALLBACK signal: analog day')
-    expect(screen.getByText('Forecast: fallback (model)')).toBeInTheDocument()
+    expect(within(warning).getByText('FALLBACK signal: analog day')).toBeVisible()
+    expect(within(warning).queryByText(/All planner notes/)).not.toBeInTheDocument()
+    expect(screen.getByText('Forecast: fallback (sample)')).toBeInTheDocument()
   })
 
   it('uses the first day if the demo day is absent', async () => {
@@ -223,6 +325,7 @@ describe('schedule dashboard', () => {
     const fetchMock = mockApi(planFixture(), { ...days, days: [] })
     render(<App />)
     expect(await screen.findByText('No planning days available.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Plan' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -230,7 +333,8 @@ describe('schedule dashboard', () => {
     let rejectFetch!: (reason: Error) => void
     vi.stubGlobal('fetch', vi.fn(() => new Promise((_, reject) => { rejectFetch = reject })))
     render(<App />)
-    expect(screen.getByRole('status')).toHaveTextContent('Loading days')
+    const sidebar = screen.getByRole('complementary', { name: 'Dashboard navigation' })
+    expect(within(sidebar).getByRole('status')).toHaveTextContent('Loading days')
     await act(async () => rejectFetch(new TypeError('Failed to fetch')))
     expect(await screen.findByRole('alert')).toHaveTextContent('uvicorn energy_brain.api.app:app --reload --port 8000')
   })
@@ -256,7 +360,8 @@ describe('schedule dashboard', () => {
     expect(screen.getByText('152,703')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Plan results' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('region', { name: 'Energy supply and demand chart' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Loading plan')
+    const schedule = screen.getByRole('region', { name: 'Plan for 1 Jul 2024' })
+    expect(within(schedule).getByRole('status')).toHaveTextContent('Checking the new plan… Showing previous plan: 2024-07-02.')
     expect(screen.getByText(/Showing previous plan: 2024-07-02/)).toBeInTheDocument()
     const next = planFixture({ date: '2024-07-01' })
     next.plan.totals.cost_bdt = 321.123
@@ -290,7 +395,7 @@ describe('schedule dashboard', () => {
 })
 
 
-const honestNote = 'Cost and CO2 trade off only a little on this site because the grid CO2 factor is flat. The plan changes mostly between Cleanest and about w = 0.26; from there up it is the same cheapest plan.'
+const honestNote = 'Cost and CO₂ trade off only a little on this site because grid emissions per kWh stay constant. The plan changes mostly between Cleanest and about 26% cost weight. Beyond that, it stays the cheapest plan.'
 
 describe('cost and carbon control', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -307,12 +412,28 @@ describe('cost and carbon control', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
   }
 
+  it('keeps the plan live region mounted before the first request and shows the first-load skeleton', async () => {
+    mockApi()
+    render(<App />)
+    const initialSchedule = screen.getByRole('region', { name: 'Plan' })
+    const status = within(initialSchedule).getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await act(async () => {})
+    const schedule = screen.getByRole('region', { name: 'Plan for 2 Jul 2024' })
+    expect(within(schedule).getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('Checking the new plan…')
+    expect(within(schedule).getByTestId('plan-skeleton')).toBeVisible()
+    expect(within(schedule).getByText('Loading plan…')).toBeVisible()
+    await tick()
+    expect(status).toBeEmptyDOMElement()
+  })
+
   it('shows accessible endpoints, current meaning and the honest note', async () => {
     mockApi()
     const slider = await start()
     expect(slider).toHaveValue('0.5')
-    expect(slider).toHaveAttribute('aria-valuetext', 'w = 0.50 - Balanced')
-    expect(screen.getByText('w = 0.50 - Balanced')).toBeInTheDocument()
+    expect(slider).toHaveAttribute('aria-valuetext', 'Balance: 50% cost · 50% CO₂ (Balanced)')
+    expect(screen.getByText('Balance: 50% cost · 50% CO₂ (Balanced)')).toBeInTheDocument()
     expect(slider).toHaveAttribute('min', '0')
     expect(slider).toHaveAttribute('max', '1')
     expect(slider).toHaveAttribute('step', '0.05')
@@ -321,18 +442,18 @@ describe('cost and carbon control', () => {
     expect(screen.getByText(honestNote)).toBeInTheDocument()
     expect(screen.queryByText(/Solved at/)).not.toBeInTheDocument()
     fireEvent.change(slider, { target: { value: '0.3' } })
-    expect(slider).toHaveAttribute('aria-valuetext', 'w = 0.30 - weighted toward lower CO2')
-    expect(screen.getByText('w = 0.30 - weighted toward lower CO2')).toBeInTheDocument()
+    expect(slider).toHaveAttribute('aria-valuetext', 'Balance: 30% cost · 70% CO₂ (weighted toward lower CO₂)')
+    expect(screen.getByText('Balance: 30% cost · 70% CO₂ (weighted toward lower CO₂)')).toBeInTheDocument()
     fireEvent.change(slider, { target: { value: '0.7' } })
-    expect(slider).toHaveAttribute('aria-valuetext', 'w = 0.70 - weighted toward lower cost')
-    for (const value of ['0.4', '0.5', '0.6']) {
+    expect(slider).toHaveAttribute('aria-valuetext', 'Balance: 70% cost · 30% CO₂ (weighted toward lower cost)')
+    for (const [value, balance] of [['0.4', '40% cost · 60% CO₂'], ['0.5', '50% cost · 50% CO₂'], ['0.6', '60% cost · 40% CO₂']]) {
       fireEvent.change(slider, { target: { value } })
-      expect(slider).toHaveAttribute('aria-valuetext', `w = ${Number(value).toFixed(2)} - Balanced`)
+      expect(slider).toHaveAttribute('aria-valuetext', `Balance: ${balance} (Balanced)`)
     }
     fireEvent.change(slider, { target: { value: '0' } })
-    expect(slider).toHaveAttribute('aria-valuetext', 'w = 0.00 - Cleanest')
+    expect(slider).toHaveAttribute('aria-valuetext', 'Balance: 0% cost · 100% CO₂ (Cleanest)')
     fireEvent.change(slider, { target: { value: '1' } })
-    expect(slider).toHaveAttribute('aria-valuetext', 'w = 1.00 - Cheapest')
+    expect(slider).toHaveAttribute('aria-valuetext', 'Balance: 100% cost · 0% CO₂ (Cheapest)')
   })
 
   it('debounces quick changes to the last weight and keeps it when the day changes', async () => {
@@ -358,6 +479,40 @@ describe('cost and carbon control', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8000/plan', expect.objectContaining({
       body: '{"date":"2024-07-01","w":0.3}',
     }))
+  })
+
+  it.each([true, false])('keeps the plan grid in place while replacing the previous verdict (safe=%s)', async (safe) => {
+    const fetchMock = mockApi(planFixture({ safe }))
+    const slider = await start()
+    const results = screen.getByRole('region', { name: 'Plan results' })
+    const schedule = screen.getByRole('region', { name: 'Plan for 2 Jul 2024' })
+    const liveStatus = schedule.querySelector('.sr-only[role="status"][aria-live="polite"]')
+    expect(liveStatus).toBeInTheDocument()
+    expect(liveStatus).toBeEmptyDOMElement()
+    const kpis = results.querySelector('.summary-cards')
+    let resolveNext!: (response: Response) => void
+    const originalHandler = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(url => url.endsWith('/plan')
+      ? new Promise<Response>(resolve => { resolveNext = resolve })
+      : originalHandler(url))
+
+    fireEvent.change(slider, { target: { value: '1' } })
+    await tick()
+    const verdict = within(results).getByText('Checking the new plan…')
+    expect(verdict).toBeVisible()
+    expect(verdict.closest('[role="status"], [aria-live]')).toBeNull()
+    expect(results.querySelector('.plan-status')).not.toHaveTextContent(/safe to execute/i)
+    expect(liveStatus).toHaveTextContent('Checking the new plan… Showing previous plan: 2024-07-02.')
+    expect(results.previousElementSibling).toBe(liveStatus)
+    expect(within(schedule).queryByText(/Loading plan…/)).not.toBeInTheDocument()
+    expect(results.querySelector('.summary-cards')).toBe(kpis)
+    expect(within(results).getByRole('slider', { name: 'Cost vs carbon' })).toBe(slider)
+
+    await act(async () => resolveNext(json(planFixture({ weight: 1, weight_requested: 1 }))))
+    expect(within(results).getByText('Safe to execute · no grid outage on this day')).toBeVisible()
+    expect(within(results).queryByText('Checking the new plan…')).not.toBeInTheDocument()
+    expect(liveStatus).toBeEmptyDOMElement()
+    expect(results).toHaveAttribute('aria-busy', 'false')
   })
 
   it('aborts the in-flight request and ignores an old response even if fetch resolves after abort', async () => {
@@ -398,8 +553,8 @@ describe('cost and carbon control', () => {
   it('shows the solved API weight and cache tag when the backend rounds the request', async () => {
     mockApi(planFixture({ weight: 0.31, weight_requested: 0.305, cached: true }))
     await start()
-    expect(screen.getByText('Solved at w = 0.31')).toBeInTheDocument()
-    expect(screen.getByText('cached')).toBeInTheDocument()
+    expect(screen.getByText('Solved at 31% cost weight')).toBeInTheDocument()
+    expect(screen.getByText('Saved plan')).toBeInTheDocument()
   })
 
   it('retains the previous plan on error and lets the slider recover', async () => {
@@ -421,6 +576,38 @@ describe('cost and carbon control', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('withdraws the previous safety verdict after a failed solve and restores it on success', async () => {
+    const fetchMock = mockApi(planWithOutage())
+    const slider = await start()
+    const results = screen.getByRole('region', { name: 'Plan results' })
+    const previousVerdict = 'Safe to execute · covers the 18:00–20:00 grid outage with solar, battery and generator'
+    const uncheckedVerdict = 'New setting not checked · the plan below is the previous one'
+    expect(within(results).getByText(previousVerdict)).toBeVisible()
+
+    const originalHandler = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async url => url.endsWith('/plan')
+      ? json({ detail: { code: 'solver_error', message: 'Plan service is down.' } }, 500)
+      : originalHandler(url))
+    fireEvent.change(slider, { target: { value: '0.2' } })
+    await tick()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Plan service is down.')
+    expect(screen.getByText('Showing previous plan: 2024-07-02.')).toBeVisible()
+    expect(results).toHaveClass('is-stale')
+    expect(within(results).queryByText(/^Safe to execute/)).not.toBeInTheDocument()
+    expect(within(results).getByText(uncheckedVerdict)).toBeVisible()
+
+    fetchMock.mockImplementation(async url => url.endsWith('/plan')
+      ? json(planFixture({ weight: 1, weight_requested: 1 }))
+      : originalHandler(url))
+    fireEvent.change(slider, { target: { value: '1' } })
+    await tick()
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(results).queryByText(uncheckedVerdict)).not.toBeInTheDocument()
+    expect(within(results).getByText('Safe to execute · no grid outage on this day')).toBeVisible()
+  })
+
   it('keeps exact API formatting immediately available while totals are enhanced', async () => {
     const initial = planFixture()
     Object.assign(initial.plan.totals, { cost_bdt: 100.125, co2_kg: 20.875, generator_hours: 2.2 })
@@ -431,7 +618,7 @@ describe('cost and carbon control', () => {
     fetchMock.mockImplementation(async () => json(next))
     fireEvent.change(slider, { target: { value: '0.3' } })
     await tick()
-    const cards = screen.getByText('Cost · BDT').closest('dl')!
+    const cards = screen.getByText('Planned cost · BDT').closest('dl')!
     expect(within(cards).getByText('201')).toBeInTheDocument()
     expect(within(cards).getByText('10')).toBeInTheDocument()
     expect(within(cards).getByText('1.1')).toBeInTheDocument()

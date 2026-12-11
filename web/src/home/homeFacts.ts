@@ -3,6 +3,7 @@ import { baselines } from '../backtest/data'
 import type { Report } from '../backtest/data'
 import { campusSlotState, slotCount } from '../campus/campusState'
 import { outageBlocks, outageLabel } from '../campus/timeline'
+import type { kpiDeltas } from '../components/kpiDeltas'
 import { formatBdt, formatHours, formatKg, formatPercent } from '../formatting'
 import { HOME_WEIGHT } from './homeWeight'
 
@@ -20,6 +21,7 @@ export interface HomeFacts {
   dayCostBdt: string
   dayCo2Kg: string
   generatorHours: string
+  dayDeltas: ReturnType<typeof kpiDeltas>
   yearCostVsBaseline: ComparisonFact[]
   yearCo2VsBaseline: ComparisonFact[]
   /** Friendly period, e.g. "every day of 2024" or "1 Jan 2024 – 31 Dec 2024". */
@@ -80,7 +82,9 @@ function poweredAt(plan: PlanResponse, slot: number, mode: 'plan' | 'grid-only')
   return campusSlotState(plan, slot, mode).buildings.filter((b) => b.powered).length
 }
 
-export function homeFacts(plan: PlanResponse | null, backtest: Report | null, dayLabel: string): HomeFacts | null {
+export function homeFacts(
+  plan: PlanResponse | null, backtest: Report | null, dayLabel: string, dayDeltas: HomeFacts['dayDeltas'] = {},
+): HomeFacts | null {
   if (!plan) return null
   const blocks = outageBlocks(plan.signals.outage.slice(0, slotCount(plan)))
   const first = blocks[0]
@@ -96,6 +100,7 @@ export function homeFacts(plan: PlanResponse | null, backtest: Report | null, da
     dayCostBdt: formatBdt(totals.cost_bdt),
     dayCo2Kg: formatKg(totals.co2_kg),
     generatorHours: formatHours(totals.generator_hours),
+    dayDeltas,
     yearCostVsBaseline: comparisons(backtest, 'cost_saved_pct'),
     yearCo2VsBaseline: comparisons(backtest, 'co2_saved_pct'),
     backtestPeriod: backtest ? formatPeriod(backtest.config.first_day, backtest.config.last_day) : null,

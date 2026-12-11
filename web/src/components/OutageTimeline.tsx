@@ -9,7 +9,7 @@ export default function OutageTimeline({ rows }: { rows: readonly ScheduleRow[] 
     {events.length === 0
       ? <p className="muted">The grid stays up all day on this plan.</p>
       : <ol className="outage-steps">
-        {events.map((event) => <li key={`${event.time}-${event.title}`} className={`outage-step outage-step--${event.tone}`}>
+        {events.map((event) => <li key={`${event.time}-${event.title}`} className={`outage-step outage-step--${event.source}${event.hollow ? ' outage-step--hollow' : ''}`}>
           <time>{event.time}</time>
           <span className="outage-what"><strong>{event.title}</strong>{event.detail && <span>{event.detail}</span>}</span>
         </li>)}

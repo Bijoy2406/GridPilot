@@ -4,7 +4,8 @@ export interface OutageEvent {
   time: string
   title: string
   detail?: string
-  tone: 'warn' | 'good' | 'info'
+  source: 'grid' | 'battery' | 'generator'
+  hollow?: boolean
 }
 export interface OutageSummary {
   /** "18:00–20:00", several windows joined by commas, or null when the grid stays up all day. */
@@ -40,25 +41,25 @@ export function outageEvents(rows: readonly ScheduleRow[]): OutageEvent[] {
     const [from, to] = block
     const [start, end] = span(rows, block)
     const inside = rows.slice(start, end)
-    events.push({ time: from, title: 'Grid outage starts', tone: 'warn' })
+    events.push({ time: from, title: 'Grid outage starts', source: 'grid', hollow: true })
 
     const battery = inside.findIndex((row) => row.batteryDischarge > 0)
     if (battery >= 0) {
       const at = start + battery
       events.push({
-        time: rows[at].time, title: 'Battery takes over', tone: 'info',
+        time: rows[at].time, title: 'Battery takes over', source: 'battery',
         detail: `${round(rows[at].batteryDischarge)} kW${at > 0 ? `, from ${round(rows[at - 1].soc)} kWh` : ''}`,
       })
     }
     const generator = inside.find((row) => row.generator > 0)
-    if (generator) events.push({ time: generator.time, title: 'Generator starts', tone: 'info', detail: `${round(generator.generator)} kW` })
+    if (generator) events.push({ time: generator.time, title: 'Generator starts', source: 'generator', detail: `${round(generator.generator)} kW` })
     if (battery >= 0) {
       const lowest = inside.reduce((low, row) => (row.soc < low.soc ? row : low), inside[0])
-      events.push({ time: lowest.time, title: 'Battery at its lowest', tone: 'info', detail: `${round(lowest.soc)} kWh` })
+      events.push({ time: lowest.time, title: 'Battery at its lowest', source: 'battery', detail: `${round(lowest.soc)} kWh` })
     }
     events.push(to === '24:00'
-      ? { time: to, title: 'Outage lasts to midnight', tone: 'warn' }
-      : { time: to, title: 'Grid returns', tone: 'good' })
+      ? { time: to, title: 'Outage lasts to midnight', source: 'grid', hollow: true }
+      : { time: to, title: 'Grid returns', source: 'grid' })
   }
   return events.sort((a, b) => minutes(a.time) - minutes(b.time))
 }

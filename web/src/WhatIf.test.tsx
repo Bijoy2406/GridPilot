@@ -17,17 +17,19 @@ function cloudFixture(): components['schemas']['CloudResponse'] {
   after.plan.totals = { ...after.plan.totals, cost_bdt: before.plan.totals.cost_bdt + 1200, co2_kg: before.plan.totals.co2_kg + 100, generator_hours: 2, diesel_litres: 60 }
   return { before, after, event: { date: before.date, w: 0.5, time: '13:00', drop_pct: 60, duration_minutes: 120, kind: 'simulated cloud event' }, affected_slots: { start: 52, end: 60 }, delta: { cost_bdt: 1200, co2_kg: 100, generator_hours: 2, diesel_litres: 60 }, replan_seconds: 1.24, safe: true, risk_ok: true, banners: [] }
 }
-function mockApi(options: { cloud?: (init: RequestInit) => Promise<Response>; override?: (init: RequestInit) => Promise<Response> } = {}) {
+function mockApi(options: { cloud?: (init: RequestInit) => Promise<Response>; override?: (init: RequestInit) => Promise<Response>; baseline?: (date: string) => ReturnType<typeof planFixture> } = {}) {
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     if (url.includes('/pareto')) return json(paretoFixture())
     if (url.endsWith('/backtest')) return json(backtestFixture())
     if (url.includes('/backtest/days')) return json(backtestDaysFixture())
     if (url.endsWith('/days')) return json(days)
     if (url.endsWith('/simulate/cloud')) return options.cloud?.(init) ?? json(cloudFixture())
+    if (url.endsWith('/explain')) return json({ ...JSON.parse(String(init.body)), weight: 0.5, answer: 'Explanation from the plan.', overrides_applied: JSON.parse(String(init.body)).overrides?.length ?? 0 })
     if (url.endsWith('/plan')) {
       const body = JSON.parse(String(init.body))
       if (body.overrides) return options.override?.(init) ?? json(planFixture({ override: { applied: body.overrides, baseline: planFixture().plan.totals, delta: { cost_bdt: 0, co2_kg: 0, generator_hours: 0, diesel_litres: 0 }, feasible: true } }))
-      return json(planFixture({ date: body.date, weight: body.w, weight_requested: body.w }))
+      const baseline = options.baseline?.(body.date) ?? planFixture()
+      return json({ ...baseline, date: body.date, weight: body.w, weight_requested: body.w })
     }
     throw new Error(`Unexpected URL: ${url}`)
   })
@@ -64,7 +66,8 @@ describe('cloud event', () => {
     render(<App />)
     await openCloud()
     expect(await screen.findByRole('heading', { name: 'NOT SAFE TO EXECUTE' })).toBeVisible()
-    expect(screen.getByText('Risk rejected the re-plan')).toBeVisible()
+    expect(screen.getByText('Risk rejected the re-plan')).not.toBeVisible()
+    expect(screen.getByText('All planner notes (1)')).toBeVisible()
     expect(screen.getByText(/Cost changes are diagnostic only/)).toBeVisible()
   })
   it('honors retry_after_s before retrying an error', async () => {
@@ -116,6 +119,75 @@ describe('cloud event', () => {
 })
 
 describe('operator overrides', () => {
+  it('replaces existing rows and runs one generator-off override from the collapsed panel', async () => {
+    const fetchMock = mockApi({ baseline: date => {
+      const plan = planFixture()
+      if (date === '2024-07-02') plan.signals.outage.fill(true, 74, 80)
+      return plan
+    } })
+    render(<App />)
+    const preset = /Try a real scenario: generator off at 18:30 \(outage starts\)/
+    expect(screen.queryByRole('button', { name: preset })).not.toBeInTheDocument()
+    await addOverride()
+    fireEvent.click(screen.getByRole('button', { name: 'Add override' }))
+    fireEvent.click(screen.getByText('Operator overrides', { selector: 'summary' }))
+    const button = screen.getByRole('button', { name: preset })
+    expect(button).toBeVisible()
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByRole('region', { name: 'Plan with your overrides' })).toBeVisible()
+    expect(screen.getAllByRole('group', { name: /^Override \d/ })).toHaveLength(1)
+    expect(screen.getByLabelText('Override time, row 1')).toHaveValue('18:30')
+    expect(screen.getByLabelText('Battery kW, row 1 (+ charge / - discharge)')).toHaveValue(null)
+    expect(screen.getByLabelText('Generator kW, row 1')).toHaveValue(0)
+    const sent = fetchMock.mock.calls.filter(([url, init]) => url.endsWith('/plan') && JSON.parse(String(init?.body)).overrides)
+    expect(sent.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { date: '2024-07-02', w: 0.5, overrides: [{ time: '18:30', generator_kw: 0 }] },
+    ])
+    fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-01' } })
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Plan results' })).toHaveAttribute('aria-busy', 'false'))
+    expect(screen.queryByRole('button', { name: /Try a real scenario/ })).not.toBeInTheDocument()
+  })
+
+  it('asks about the unsafe override result and clears the context on close', async () => {
+    const fetchMock = mockApi({ override: async init => {
+      const plan = planFixture({ safe: false, risk_ok: false })
+      plan.plan.status = 'infeasible'
+      plan.override = { applied: JSON.parse(String(init.body)).overrides, baseline: plan.plan.totals, delta: { cost_bdt: 0, co2_kg: 0, generator_hours: 0, diesel_litres: 0 }, feasible: false }
+      return json(plan)
+    } })
+    render(<App />)
+    await addOverride()
+    fireEvent.change(screen.getByLabelText('Override time, row 1'), { target: { value: '18:00' } })
+    fireEvent.change(screen.getByLabelText('Generator kW, row 1'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Re-solve with overrides' }))
+    const result = await screen.findByRole('region', { name: 'Plan with your overrides' })
+    fireEvent.click(within(result).getByRole('button', { name: 'Ask why' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const question = 'Why is this plan not safe to execute?'
+    expect(dialog.getByRole('textbox')).toHaveValue(question)
+    expect(dialog.getByRole('textbox')).toHaveFocus()
+    expect(dialog.getByText('Day 2024-07-02 · w = 0.50 · with 1 operator override')).toBeVisible()
+    const requests = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/explain')).map(([, init]) => JSON.parse(String(init?.body)))
+    expect(requests()).toEqual([])
+    fireEvent.click(dialog.getByRole('button', { name: 'Send' }))
+    await dialog.findByText('Explanation from the plan.')
+    const overrides = [{ time: '18:00', generator_kw: 0 }]
+    expect(requests()).toEqual([{ date: '2024-07-02', w: 0.5, question, overrides }])
+    fireEvent.click(dialog.getByRole('button', { name: 'Suggestions' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'What will today cost, and how much CO2?' }))
+    await waitFor(() => expect(dialog.getAllByText('Explanation from the plan.')).toHaveLength(2))
+    expect(requests()[1].overrides).toEqual(overrides)
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Close plan explainer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
+    expect(dialog.getByText('Day 2024-07-02 · w = 0.50')).toBeVisible()
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Is the current plan safe?' } })
+    fireEvent.keyDown(dialog.getByRole('textbox'), { key: 'Enter' })
+    expect(requests()[2]).toEqual({ date: '2024-07-02', w: 0.5, question: 'Is the current plan safe?' })
+    await waitFor(() => expect(dialog.getAllByText('Explanation from the plan.')).toHaveLength(3))
+  })
+
   it('validates empty rows, battery bounds, generator bounds and duplicate slots before sending', async () => {
     const fetchMock = mockApi()
     render(<App />)
@@ -164,8 +236,13 @@ describe('operator overrides', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Re-solve with overrides' }))
     const result = await screen.findByRole('region', { name: 'Plan with your overrides' })
     expect(within(result).getByRole('heading', { name: 'NOT SAFE TO EXECUTE' })).toBeVisible()
+    expect(within(result).getByText("Failed check: the operator overrides cannot all be met together with the plan's hard constraints.")).toBeVisible()
+    expect(within(result).getByRole('button', { name: 'Ask why' })).toBeVisible()
     expect(within(result).getByText('Feasible: No')).toBeVisible()
-    expect(within(result).getByText('Overrides cannot be satisfied')).toBeVisible()
+    const plannerNote = within(result).getByText('Overrides cannot be satisfied')
+    expect(plannerNote).not.toBeVisible()
+    await userEvent.click(within(result).getByText('All planner notes (1)'))
+    expect(plannerNote).toBeVisible()
     expect(within(result).getByText(/Cost changes are diagnostic only/)).toBeVisible()
     expect(result).not.toHaveTextContent(/savings/i)
   })
@@ -180,7 +257,7 @@ describe('operator overrides', () => {
     expect(screen.getAllByRole('group', { name: /^Override \d/ })).toHaveLength(7)
     expect(screen.getByRole('button', { name: 'Add override' })).toBeEnabled()
   })
-  it('aborts an override on clear and keeps the Explainer on the default plan', async () => {
+  it('aborts an override on clear', async () => {
     let signal: AbortSignal | null | undefined
     mockApi({ override: init => { signal = init.signal; return new Promise(() => {}) } })
     render(<App />)
@@ -191,7 +268,6 @@ describe('operator overrides', () => {
     fireEvent.click(screen.getByRole('button', { name: "Back to the optimiser's plan" }))
     expect(signal?.aborted).toBe(true)
     expect(screen.queryByText('Re-solving with operator overrides…')).not.toBeInTheDocument()
-    expect(screen.getByText(/The Explainer always explains the default/)).toBeVisible()
   })
   it('shows server invalid_overrides messages', async () => {
     mockApi({ override: async () => json({ detail: { code: 'invalid_overrides', message: 'Server rejected slot 0' } }, 422) })

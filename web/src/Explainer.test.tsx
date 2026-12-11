@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
+import ExplainerPanel from './components/ExplainerPanel'
 import type { components } from './api/generated'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture } from './test/backtestFixture'
@@ -256,6 +257,20 @@ it('rejects empty input, limits to 500 characters, trims questions and distingui
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/explain', expect.objectContaining({
     body: JSON.stringify({ date: '2024-07-02', w: 0.5, question: 'Why?\nNow' }),
   }))
+})
+
+it('puts the dock label inside the launcher and supports opening and closing with the keyboard', async () => {
+  const user = userEvent.setup()
+  render(<ExplainerPanel date="2024-07-02" weight={0.5} />)
+  const launcher = screen.getByRole('button', { name: 'Open plan explainer' })
+  expect(within(launcher).getByText('Ask about your plan')).toBeVisible()
+  await user.tab()
+  expect(launcher).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('dialog', { name: 'Gridpilot AI Assistant' })).toBeVisible()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(launcher).toHaveFocus()
 })
 
 it('opens a labelled dialog, closes from the header and launcher, and returns focus on Escape', async () => {

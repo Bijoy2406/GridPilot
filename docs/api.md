@@ -45,7 +45,7 @@ reserved, and the OpenAPI schema is unchanged. See [deployment](deploy.md) for t
 | GET | `/pareto` | `?date=YYYY-MM-DD` | `ParetoResponse`: sampled cost/CO2 frontier |
 | GET | `/backtest` | `?include_sha=false` | `BacktestSummary` |
 | GET | `/backtest/days` | `?weight=<0.5\|1\|0>` (default: headline weight) | `BacktestDaysResponse` |
-| POST | `/explain` | `{"date", "w", "question"}` | `ExplainResponse` |
+| POST | `/explain` | `{"date", "w", "question", "overrides"?}` | `ExplainResponse` |
 | POST | `/transcribe` | `?language=auto\|en`, raw audio bytes (`audio/webm` etc.) | `TranscribeResponse`: voice to text |
 | GET | `/health` | – | `HealthResponse` |
 | GET | `/docs`, `/openapi.json` | – | FastAPI's interactive docs and schema |
@@ -167,8 +167,7 @@ it may fail to meet the requested overrides when even the elastic diagnosis has 
 
 Without overrides (including null or an empty list), existing fields retain their normal meaning
 and order, and `override` is null. Override plans use a separate bounded cache and never replace a
-normal cached plan. The Explainer continues to read and explain only the normal plan; `/explain`
-does not accept overrides.
+normal cached plan. Pass the same decisions to `/explain` to ask about the override plan.
 
 ### Simulated cloud event: `POST /simulate/cloud`
 
@@ -339,9 +338,17 @@ curl -s localhost:8000/explain -H 'Content-Type: application/json' \
   -d '{"date": "2024-07-02", "w": 0.5, "question": "Why did you run the generator at 7 PM?"}'
 ```
 
-The question is about the **same cached plan** that `/plan` returns for (date, w). The response is an
-`ExplainerAnswer` (`docs/interfaces.md`, Explainer) plus `date`, `weight`, `weight_requested`, `cached`,
-`cached_recorded_at`, `cached_model` and `live_error`:
+The question uses the same plan context as `/plan` at the given date and rounded weight. To ask about an
+override plan, include the same `overrides` array, for example
+`[{"time": "18:00", "generator_kw": 0}]`. The endpoints share the override cache and accept up to 96
+decisions with unique slot times on the 15-minute grid. Invalid decisions return 422 `invalid_overrides`.
+An uncached override solve counts toward the same computation limit as `/plan` and can return 429
+`rate_limited` with `Retry-After`. Override questions use the live Explainer and bypass stored demo answers.
+Omitted, null and empty overrides use the normal plan and its answer policy.
+
+The response extends `ExplainerAnswer` (`docs/interfaces.md`, Explainer) with `date`, `weight`,
+`weight_requested`, `cached`, `cached_recorded_at`, `cached_model`, `live_error`, and `overrides_applied`.
+`overrides_applied` counts the operator decisions used in the answer context and is zero for a normal plan.
 
 ```json
 {
@@ -356,7 +363,7 @@ The question is about the **same cached plan** that `/plan` returns for (date, w
   "prompt_version": "explainer_system v4 (2026-12-09)",
   "date": "2024-07-02", "weight": 0.5, "weight_requested": 0.5,
   "cached": true, "cached_recorded_at": "2026-11-18T16:32:20+06:00", "cached_model": "openai/gpt-oss-120b",
-  "live_error": null
+  "live_error": null, "overrides_applied": 0
 }
 ```
 

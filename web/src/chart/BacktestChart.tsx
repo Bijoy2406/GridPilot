@@ -45,11 +45,11 @@ export default function BacktestChart({ result, weight }: { result: ApiResult<Da
       <button type="button" aria-pressed={baseline === 'baseline_solar_first'} onClick={() => setBaseline('baseline_solar_first')}>Solar-first</button>
       <button type="button" aria-pressed={baseline === 'baseline_time_of_use'} onClick={() => setBaseline('baseline_time_of_use')}>Time-of-use</button>
     </div>
-    {!result ? <p role="status">Loading daily backtest values for w = {weight}…</p>
+    {!result ? <p role="status">Loading daily backtest values at {Math.round(weight * 100)}% cost weight…</p>
       : !result.ok ? <p className="warning" role="alert">{result.error.kind !== 'aborted' && result.error.message}</p>
         : <>
           <h3 id={`${id}-label`}>Daily cost saved vs {name} (computed from the daily values returned by the API)</h3>
-          <p className="muted">Adjusted costs · BDT · w = {result.data.weight}. Positive bars mean Gridpilot AI costs less than {name}; negative bars mean it costs more. Excluded days and missing settlements are omitted.</p>
+          <p className="muted">Adjusted costs · BDT · {Math.round(result.data.weight * 100)}% cost weight. Positive bars mean Gridpilot AI costs less than {name}; negative bars mean it costs more. Excluded days and missing settlements are omitted.</p>
           <ul className="chart-legend" aria-label="Daily chart legend">
             <li><span className="backtest-outage-swatch" aria-hidden="true" />Load-shedding days: hatched bars</li>
             <li><span className="backtest-other-swatch" aria-hidden="true" />Other days: solid bars</li>

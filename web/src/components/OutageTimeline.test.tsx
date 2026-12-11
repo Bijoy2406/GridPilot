@@ -14,6 +14,12 @@ describe('OutageTimeline', () => {
       '19:45Battery at its lowest100 kWh',
       '20:00Grid returns',
     ])
+    expect(steps[0]).toHaveClass('outage-step--grid', 'outage-step--hollow')
+    expect(steps[1]).toHaveClass('outage-step--battery')
+    expect(steps[2]).toHaveClass('outage-step--generator')
+    expect(steps[3]).toHaveClass('outage-step--battery')
+    expect(steps[4]).toHaveClass('outage-step--grid')
+    expect(steps[4]).not.toHaveClass('outage-step--hollow')
   })
 
   it('says so when the grid stays up, instead of leaving an empty card', () => {

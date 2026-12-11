@@ -39,7 +39,8 @@
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
   padding: 1.15rem 1.3rem;
 }
-.weight-control { margin: 0 0 0.6rem; }
+.plan-tuning { grid-area: tune; align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.plan-tuning .weight-control { align-self: stretch; margin: 0; }
 .chart-section.energy-card, .chart-section.battery-card, .chart-section.same-day-card { margin: 0 0 1rem; }
 .energy-card .chart-frame, .battery-card .chart-frame { background: transparent; border: 0; padding: 0.35rem 0 0; }
 .same-day-card .comparison-table th:first-child, .same-day-card .comparison-table td:first-child { padding-left: 0; }
@@ -60,35 +61,66 @@
   .weight-note { grid-column: 2; grid-row: 2 / span 2; margin: 0; }
 }
 
+@media (min-width: 900px) and (max-width: 1099px) {
+  /* Keep the range input below a fixed text slot when the weight description wraps. */
+  .plan-tuning .weight-value { min-height: 2lh; }
+}
+
 /* ---------- The plan: a grid of named areas ---------- */
 .plan-results {
   display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1rem; row-gap: 0; margin-top: 0.4rem;
-  grid-template-areas: "warn" "status" "kpi" "foot" "diag" "energy" "battery" "compare" "outage";
+  grid-template-areas: "warn" "status" "kpi" "foot" "diag" "outage" "tune" "energy" "battery" "compare";
 }
 /* The two wrappers around the charts add no box, so the cards below join the grid. */
 .schedule-charts, .chart-plots { display: contents; }
 .plan-results > *, .schedule-charts > * { margin-bottom: 1rem; }
 .plan-results > .warning { grid-area: warn; }
-.plan-status { grid-area: status; margin-bottom: 0.8rem !important; }
+.plan-status { grid-area: status; min-width: 0; margin-bottom: 0.8rem !important; }
+.plan-verdict {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem; align-items: start;
+  margin: 0; font: 700 1.1rem/1.45 var(--font-sans); overflow-wrap: anywhere;
+}
+.plan-verdict > svg { margin-top: 0.15em; }
+.plan-verdict-copy { display: grid; }
+.plan-verdict-copy > span, .plan-verdict-copy::before, .plan-verdict-copy::after { grid-area: 1 / 1; }
+/* Reserve space for the wrapped verdict and the failed solve message. */
+.plan-verdict-copy[data-settled-verdict]::before { content: attr(data-settled-verdict); visibility: hidden; }
+.plan-verdict-copy[data-unchecked-verdict]::after { content: attr(data-unchecked-verdict); visibility: hidden; }
+.plan-verdict--safe { color: var(--success-strong); }
+.plan-verdict--unsafe { color: var(--danger); }
+.plan-verdict--checking, .plan-verdict--stale { color: var(--text-secondary); }
+.plan-meta {
+  display: flex; flex-wrap: wrap; gap: 0.15rem 1rem; margin: 0.25rem 0 0;
+  color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plan-verdict--checking svg { animation: plan-checking-spin 1s linear infinite; }
+}
+@keyframes plan-checking-spin { to { transform: rotate(360deg); } }
 .summary-cards { grid-area: kpi; }
-.kpi-footnote { grid-area: foot; margin-top: -0.4rem !important; }
+.kpi-footnote { grid-area: foot; margin-top: -0.4rem !important; color: var(--text-secondary); font-size: 0.84rem; }
 .diagnostic-label { grid-area: diag; }
 .energy-card { grid-area: energy; }
 .battery-card { grid-area: battery; }
 .same-day-card { grid-area: compare; }
 .outage-card { grid-area: outage; }
-/* The two small notes under the charts sit in rows past the named ones, one under the other. */
-.schedule-charts > .chart-provenance { grid-row: 20; grid-column: 1 / -1; margin-bottom: 0.2rem; }
-.schedule-charts > p:last-child { grid-row: 21; grid-column: 1 / -1; }
 @media (min-width: 1100px) {
   .plan-results {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    grid-template-areas: "warn warn" "status status" "kpi kpi" "foot foot" "diag diag" "energy compare" "battery outage";
+    /* The slider sits beside the top of the energy chart, so the chart and the KPI tiles stay in view while it moves. */
+    grid-template-areas: "warn warn" "status status" "kpi kpi" "foot foot" "diag diag" "energy tune" "energy outage" "battery compare";
   }
+  /* In the narrow right column the slider's note goes under the slider instead of beside it. */
+  .plan-tuning .weight-control { grid-template-columns: minmax(0, 1fr); row-gap: 0.35rem; }
+  .plan-tuning .weight-control :is(label, input, .weight-endpoints, .weight-value, .weight-note) { grid-column: 1; grid-row: auto; }
+  .outage-card { align-self: start; }
+  .outage-card .outage-source { margin-top: 0; }
 }
-/* Dimming a stale or diagnostic plan: the chart wrapper has no box, so dim the cards themselves. */
+/* Stale results keep their layout while the next plan is checked. */
 .plan-results.is-stale :is(.energy-card, .battery-card, .same-day-card, .outage-card) { opacity: 0.45; transition: opacity 300ms ease; }
-.diagnostic-charts .chart-section { opacity: 0.6; }
+.diagnostic-charts :is(.recharts-area-area, .recharts-area-curve, .recharts-line-curve) { opacity: 0.55; }
+.diagnostic-charts .recharts-reference-line .recharts-label { fill: var(--text-secondary); }
+.chart-section.same-day-card--diagnostic { background: var(--surface-subtle); box-shadow: none; }
 
 /* ---------- KPI tiles ---------- */
 .summary-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1rem; }
@@ -108,8 +140,8 @@
   display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.15rem 0.5rem 0.15rem 0.35rem; border-radius: 999px;
   font-weight: 650; font-variant-numeric: tabular-nums;
 }
-.kpi-delta--good .kpi-badge { background: color-mix(in srgb, var(--c-teal) 16%, transparent); color: var(--success); }
-.kpi-delta--bad .kpi-badge { background: color-mix(in srgb, var(--c-orange) 16%, transparent); color: var(--danger); }
+.kpi-delta--good .kpi-badge { background: color-mix(in srgb, var(--c-teal) 16%, transparent); color: var(--success-strong); }
+.kpi-delta--bad .kpi-badge { background: var(--unsafe-bg); color: var(--danger); }
 .kpi-delta--neutral .kpi-badge { background: var(--surface-tint); color: var(--text-secondary); }
 .kpi-versus { color: var(--muted); }
 .summary-cards dd.kpi-note { margin: 0.7rem 0 0; font-family: var(--font-sans); font-size: 0.8rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
@@ -128,15 +160,16 @@
 .kpi-tile--featured .kpi-delta--good .kpi-badge { background: rgba(45, 191, 165, 0.22); color: #8CF0DA; }
 .kpi-tile--featured .kpi-delta--bad .kpi-badge { background: rgba(226, 98, 43, 0.28); color: #FFC2A6; }
 .kpi-tile--featured .kpi-delta--neutral .kpi-badge { background: rgba(255, 255, 255, 0.14); color: #fff; }
-.kpi-tile--featured:hover { background: linear-gradient(150deg, color-mix(in srgb, var(--c-blue) 50%, var(--brand-bg)), var(--brand-bg) 62%) !important; }
+.kpi-tile--featured:hover { background: linear-gradient(150deg, color-mix(in srgb, var(--c-blue) var(--kpi-featured-hover-mix), var(--brand-bg)), var(--brand-bg) 62%) !important; }
 .kpi-tile--featured:focus-visible { outline-color: var(--c-amber); }
 
 /* ---------- Outage timeline ---------- */
 .outage-card h3 { margin: 0; }
 .outage-steps { list-style: none; margin: 0.7rem 0 0.8rem; padding: 0; }
-.outage-step { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 0.6rem; padding: 0.5rem 0; --dot: var(--c-blue); }
-.outage-step--warn { --dot: var(--c-orange); }
-.outage-step--good { --dot: var(--c-teal); }
+.outage-step { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 0.6rem; padding: 0.5rem 0; }
+.outage-step--grid { --dot: var(--c-blue); }
+.outage-step--battery { --dot: var(--c-teal); }
+.outage-step--generator { --dot: var(--c-orange); }
 .outage-step time { padding-top: 0.12rem; font-family: var(--font-mono); font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .outage-what { position: relative; display: grid; gap: 0.05rem; padding-left: 1.2rem; font-size: 0.9rem; line-height: 1.4; }
 .outage-what strong { font-weight: 650; }
@@ -145,6 +178,7 @@
   content: ""; position: absolute; left: 0; top: 0.32rem; width: 0.65rem; height: 0.65rem; border-radius: 50%;
   background: var(--dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot) 22%, transparent);
 }
+.outage-step--hollow .outage-what::before { box-sizing: border-box; background: transparent; border: 2px solid var(--dot); }
 .outage-step:not(:last-child) .outage-what::after {
   content: ""; position: absolute; left: calc(0.325rem - 1px); top: 1.1rem; bottom: -1.45rem; width: 2px; background: var(--line-strong);
 }

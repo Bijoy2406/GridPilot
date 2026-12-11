@@ -34,7 +34,7 @@ function SlotTooltip({ row, battery }: { row?: ScheduleRow; battery: boolean }) 
   </div>
 }
 
-export default function ScheduleCharts({ response }: { response: PlanResponse }) {
+export default function ScheduleCharts({ response, diagnostic = !response.safe }: { response: PlanResponse; diagnostic?: boolean }) {
   const id = useId()
   const reducedMotion = useReducedMotion()
   const narrow = useMediaQuery('(max-width: 520px)')
@@ -67,13 +67,14 @@ export default function ScheduleCharts({ response }: { response: PlanResponse })
     x1={position(from)} x2={position(to)} fill="var(--outage-shade)" fillOpacity={0.3} />)
   const { soc_min_kwh: min, soc_max_kwh: max } = response.assets.battery
 
-  return <div className={`schedule-charts ${response.safe ? '' : 'diagnostic-charts'}`}>
-    {!response.safe && <p className="diagnostic-label">DIAGNOSTIC ONLY - NOT SAFE TO EXECUTE</p>}
+  return <div className={`schedule-charts${diagnostic ? ' diagnostic-charts' : ''}`}>
+    {diagnostic && <p className="diagnostic-label">DIAGNOSTIC ONLY - NOT SAFE TO EXECUTE</p>}
     <div className="chart-plots">
       <section className="chart-section energy-card" role="region" aria-label="Energy supply and demand chart" aria-describedby={`${id}-energy-description`}>
         <h3>Energy supply &amp; demand <span className="muted">kW</span></h3>
         <p id={`${id}-energy-description`} className="muted chart-description">
-          Stacked power sources and total demand including battery charging, in 15-minute slots. Site time: Asia/Dhaka.
+          Stacked power sources and total demand including battery charging, in 15-minute slots. Site time: Asia/Dhaka.{' '}
+          <span>Forecast: {response.forecast_fallback.used ? `fallback (${response.forecast_source})` : 'trained model'}</span>
         </p>
         <ul className="chart-legend" aria-label="Chart legend">
           {sources.map((source) => <li key={source.key}><span aria-hidden="true" style={{ background: source.color }} />{source.name}</li>)}
@@ -119,7 +120,5 @@ export default function ScheduleCharts({ response }: { response: PlanResponse })
         </div>
       </section>
     </div>
-    <p className="muted chart-provenance">Synthetic load, simulated PV, synthetic outages. Historical replay.</p>
-    <p className="muted">Forecast: {response.forecast_fallback.used ? 'fallback' : 'trained model'} ({response.forecast_source})</p>
   </div>
 }

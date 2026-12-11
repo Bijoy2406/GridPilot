@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from './api/client'
-import type { ApiResult, DayInfo, PlanResponse } from './api/client'
+import type { ApiResult, DayInfo, PlanResponse, SlotOverride } from './api/client'
 import PlanSummary from './components/PlanSummary'
 import CloudEventPanel from './components/CloudEventPanel'
 import OverridePanel from './components/OverridePanel'
 import DemoGuide from './components/DemoGuide'
 import WeightSlider from './components/WeightSlider'
 import ExplainerPanel from './components/ExplainerPanel'
+import type { AskRequest } from './components/ExplainerPanel'
 import BacktestView from './components/BacktestView'
 import TradeoffView from './components/TradeoffView'
 import { PlanSkeleton } from './components/Skeleton'
@@ -31,7 +32,7 @@ type SolvedPlan = { response: PlanResponse; requestedWeight: number }
 
 type PlanFailure = { date: string; weight: number; message: string }
 
-function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits }: { date: string; weight: number; onPlan: (plan: SolvedPlan) => void; onFailure: (failure: PlanFailure | null) => void; source: BacktestData; onSeeLimits: () => void }) {
+function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits, onAskWhy, tuning }: { date: string; weight: number; onPlan: (plan: SolvedPlan) => void; onFailure: (failure: PlanFailure | null) => void; source: BacktestData; onSeeLimits: () => void; onAskWhy?: () => void; tuning: ReactNode }) {
   const request = useMemo(() => ({ date, w: weight }), [date, weight])
   const [state, setState] = useState<{
     request: typeof request
@@ -40,6 +41,7 @@ function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits }: { d
   } | null>(null)
 
   useEffect(() => {
+    if (!request.date) return
     let active = true
     const controller = new AbortController()
     const timer = setTimeout(() => {
@@ -60,20 +62,25 @@ function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits }: { d
     }
   }, [request, onPlan, onFailure])
 
-  const loading = state?.request !== request
+  const loading = !!date && state?.request !== request
   const plan = state?.previousPlan
   const error = !loading && state && !state.result.ok && state.result.error.kind !== 'aborted' ? state.result.error : null
   return <>
-    {loading && <p role="status">Loading plan…{plan && ` Showing previous plan: ${plan.date}.`}</p>}
+    <p className="sr-only" role="status" aria-live="polite">
+      {loading ? `Checking the new plan…${plan ? ` Showing previous plan: ${plan.date}.` : ''}` : ''}
+    </p>
+    {loading && !plan && <p aria-hidden="true">Loading plan…</p>}
     {error && <p className="warning" role="alert">{error.message}</p>}
     {error && plan && <p className="muted">Showing previous plan: {plan.date}.</p>}
-    <section aria-label="Plan results" aria-busy={loading} className={loading || error ? 'plan-results is-stale' : 'plan-results'}>
-      {plan ? <PlanSummary plan={plan} source={source} selectedDate={date} onSeeLimits={onSeeLimits} /> : loading && <PlanSkeleton />}
-    </section>
+    {date ? <section aria-label="Plan results" aria-busy={loading} className={loading || error ? 'plan-results is-stale' : 'plan-results'}>
+      {plan ? <PlanSummary plan={plan} source={source} selectedDate={date} onSeeLimits={onSeeLimits} onAskWhy={onAskWhy} tuning={tuning} checking={loading} stale={!!error} />
+        : <>{loading && <PlanSkeleton />}{tuning}</>}
+    </section> : tuning}
   </>
 }
 
 const hashTab = (): Tab => window.location.hash === '#tradeoff' ? 'tradeoff' : window.location.hash === '#campus' ? 'campus' : ['#backtest', '#limits'].includes(window.location.hash) ? 'backtest' : 'plan'
+const planDateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 export default function App() {
   const [backtestData] = useState(createBacktestData)
@@ -90,7 +97,7 @@ export default function App() {
   const [shownPlan, setShownPlan] = useState<SolvedPlan | null>(null)
   const [planFailure, setPlanFailure] = useState<PlanFailure | null>(null)
   const [demoStep, setDemoStep] = useState<number | null>(null)
-  const [askRequest, setAskRequest] = useState(() => window.location.hash === '#ask' ? 1 : 0)
+  const [askRequest, setAskRequest] = useState<AskRequest>(() => ({ count: window.location.hash === '#ask' ? 1 : 0 }))
   const [cloudOpen, setCloudOpen] = useState(false)
   const [cloudDemo, setCloudDemo] = useState(0)
   const cloudCooldown = useRef(0)
@@ -103,7 +110,7 @@ export default function App() {
 
   useEffect(() => {
     const syncHash = () => {
-      if (window.location.hash === '#ask') setAskRequest((count) => count + 1)
+      if (window.location.hash === '#ask') setAskRequest(({ count }) => ({ count: count + 1 }))
       setTabs((previous) => {
         const tab = hashTab()
         return { tab, visited: new Set([...previous.visited, tab]), limitsRequest: window.location.hash === '#limits' ? previous.limitsRequest + 1 : 0 }
@@ -121,6 +128,10 @@ export default function App() {
   function seeLimits() {
     setTabs((previous) => ({ tab: 'backtest', visited: new Set([...previous.visited, 'backtest' as const]), limitsRequest: previous.limitsRequest + 1 }))
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#limits`)
+  }
+
+  function askWhy(overrides?: SlotOverride[]) {
+    setAskRequest(({ count }) => ({ count: count + 1, question: 'Why is this plan not safe to execute?', overrides }))
   }
 
   function goDemoStep(step: number) {
@@ -158,6 +169,13 @@ export default function App() {
     return () => { active = false; controller.abort() }
   }, [])
 
+  // The cost-vs-carbon control sits inside the plan, beside the energy chart, so the plan's numbers and chart stay in
+  // view while it moves.
+  const tuning = <div className="plan-tuning">
+    <WeightSlider value={weight} onChange={setWeight} />
+    <button type="button" className="limits-link" onClick={() => selectTab('tradeoff')}>See the trade-off curve</button>
+  </div>
+
   return (
     <div className="app-shell" ref={shell}>
       <DotBackdrop place="dashboard" />
@@ -166,14 +184,12 @@ export default function App() {
         <ThemeToggle />
         <button type="button" ref={demoToggle} className="nav-pill demo-toggle" aria-pressed={demoStep !== null}
           onClick={() => { if (demoStep === null) goDemoStep(0); else closeDemo() }}>Demo mode</button>
-        <span className="nav-pill nav-pill--info">1,000 kWh BESS</span>
-        <span className="nav-pill nav-pill--info">96 slots · 15 min</span>
         <span className="nav-pill nav-pill--live"><span className="replay-dot" aria-hidden="true" />Historical replay</span>
       </SiteNav>
       <div className="page-body container-wrap">
         <div className="page-title">
           <h1>Dispatch dashboard</h1>
-          <p>Dhaka commercial microgrid · AI dispatch</p>
+          <p>Dhaka commercial microgrid · 1,000 kWh battery · 96 slots of 15 min</p>
         </div>
         <p className="honesty-strip">
           <svg className="strip-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -190,15 +206,15 @@ export default function App() {
           <div role="tabpanel" id="plan-panel" aria-labelledby="plan-tab" hidden={tabs.tab !== 'plan'} tabIndex={0}>
           <div className="workspace">
             <section className="panel schedule-panel" aria-labelledby="schedule-title">
-              <div className="panel-heading"><h2 id="schedule-title">Schedule dashboard</h2><span className="muted">Daily plan</span></div>
-              <WeightSlider value={weight} onChange={setWeight} />
-              <button type="button" className="limits-link" onClick={() => selectTab('tradeoff')}>See the trade-off curve</button>
+              <div className="panel-heading">
+                <h2 id="schedule-title">{selectedDate ? `Plan for ${planDateFormat.format(new Date(selectedDate))}` : 'Plan'}</h2>
+              </div>
               {!days && <PlanSkeleton />}
-              {selectedDate && <PlanPanel date={selectedDate} weight={weight} onPlan={setShownPlan} onFailure={setPlanFailure} source={backtestData} onSeeLimits={seeLimits} />}
+              <PlanPanel date={selectedDate} weight={weight} onPlan={setShownPlan} onFailure={setPlanFailure} source={backtestData} onSeeLimits={seeLimits} onAskWhy={() => askWhy()} tuning={tuning} />
             </section>
           </div>
           <CloudEventPanel key={`cloud-${selectedDate}-${weight}-${cloudDemo}`} date={selectedDate} weight={weight} cooldown={cloudCooldown} open={cloudOpen} onOpenChange={setCloudOpen} />
-          <OverridePanel key={`overrides-${selectedDate}-${weight}`} date={selectedDate} weight={weight} cooldown={overrideCooldown} baseline={currentPlan} source={backtestData} onSeeLimits={seeLimits} />
+          <OverridePanel key={`overrides-${selectedDate}-${weight}`} date={selectedDate} weight={weight} cooldown={overrideCooldown} baseline={currentPlan} source={backtestData} onSeeLimits={seeLimits} onAskWhy={askWhy} />
           </div>
           <div role="tabpanel" id="campus-panel" aria-labelledby="campus-tab" hidden={tabs.tab !== 'campus'} tabIndex={0}>
             {tabs.visited.has('campus') && <Suspense fallback={<div className="campus-loading"><p role="status" className="skeleton-status">Loading the 3D campus…</p><PlanSkeleton /></div>}>
@@ -217,44 +233,16 @@ export default function App() {
           </main>
         </div>
       </div>
-      <ExplainerPanel demoAsk={demoStep === 4} askRequest={askRequest} date={selectedDate} weight={shownPlan?.response.date === selectedDate && shownPlan.requestedWeight === weight ? shownPlan.response.weight : weight} />
+      <ExplainerPanel demoAsk={demoStep === 4} askRequest={askRequest} date={selectedDate} weight={currentPlan?.weight ?? weight} requestedWeight={weight} />
       <footer className="site-footer">
-        <div className="footer-inner container-wrap">
-          <div className="footer-grid">
-            <div className="footer-brand">
-              <BrandLogo tone="light" className="footer-lockup" />
-              <p className="footer-title">Dhaka Commercial Microgrid</p>
-              <p className="footer-desc">
-                Multi-agent dispatch optimizer scheduling solar PV, battery storage, EV charging, and diesel backup within HVAC comfort limits.
-              </p>
-            </div>
-            <div className="footer-col">
-              <h3>Intelligence Stack</h3>
-              <ul>
-                <li>MILP Cost &amp; Carbon Planner</li>
-                <li>LightGBM P10/P50/P90 Forecasters</li>
-                <li>Risk Verification &amp; LLM Explainer</li>
-              </ul>
-            </div>
-            <div className="footer-col">
-              <h3>Operational Scope</h3>
-              <ul>
-                <li>15-Minute Resolution (96 Slots/Day)</li>
-                <li>Peak Tariff Window: 17:00–23:00 BST</li>
-                <li>2024 Full-Year Backtest Replay</li>
-              </ul>
-            </div>
+        <div className="container-wrap">
+          <div className="footer-summary">
+            <BrandLogo tone="light" className="footer-lockup" />
+            <p>Dhaka commercial microgrid</p>
+            <p>Simulated data · 2024 replay</p>
+            <a className="footer-home" href="/">Home</a>
           </div>
-          <div className="footer-bottom">
-            <span>Gridpilot AI · Site time: Asia/Dhaka</span>
-            <div className="footer-signature" aria-hidden="true">
-              <span className="swatch" style={{ background: '#0B2545' }} />
-              <span className="swatch" style={{ background: '#2F6FDB' }} />
-              <span className="swatch" style={{ background: '#F5A623' }} />
-              <span className="swatch" style={{ background: '#14A38B' }} />
-              <span className="swatch" style={{ background: '#C2410C' }} />
-            </div>
-          </div>
+          <p className="footer-bottom">Gridpilot AI · Site time: Asia/Dhaka</p>
         </div>
       </footer>
     </div>

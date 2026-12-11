@@ -300,7 +300,7 @@
           "explain"
         ],
         "summary": "Ask the Explainer about a plan",
-        "description": "Answers with numbers traced to tool outputs only (`verified`, `provenance`), or a refusal. LLM problems\n(no key, rate limit, network...) come back as 200 with `error` set and a clear `answer`. A stored verified\ndemo answer may be served instead (`cached: true`, see docs/api.md).",
+        "description": "Answers with numbers traced to tool outputs only (`verified`, `provenance`), or a refusal. LLM problems\n(no key, rate limit, network...) come back as 200 with `error` set and a clear `answer`. A stored verified\ndemo answer may be served for a normal plan (`cached: true`, see docs/api.md).",
         "operationId": "explain_explain_post",
         "requestBody": {
           "content": {
@@ -323,8 +323,25 @@
               }
             }
           },
+          "422": {
+            "description": "invalid operator override or request validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "429": {
-            "description": "too many questions (per client or in total)",
+            "description": "too many questions or uncached override computations",
             "content": {
               "application/json": {
                 "schema": {
@@ -339,16 +356,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1519,6 +1526,22 @@
             "title": "W",
             "description": "weight in [0, 1]: 1 = cheapest, 0 = cleanest; rounded to 0.01"
           },
+          "overrides": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SlotOverride"
+                },
+                "type": "array",
+                "maxItems": 96
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides",
+            "description": "optional unique slot overrides (at most 96)"
+          },
           "question": {
             "type": "string",
             "title": "Question",
@@ -1533,7 +1556,7 @@
           "question"
         ],
         "title": "ExplainRequest",
-        "description": "A question about the plan for (date, w).",
+        "description": "A question about the plan for (date, w), optionally with operator overrides.",
         "examples": [
           {
             "date": "2024-07-02",
@@ -1691,6 +1714,12 @@
             ],
             "title": "Live Error",
             "description": "the live call's error when a stored answer was served instead"
+          },
+          "overrides_applied": {
+            "type": "integer",
+            "title": "Overrides Applied",
+            "description": "number of operator overrides used in the answer",
+            "default": 0
           }
         },
         "type": "object",

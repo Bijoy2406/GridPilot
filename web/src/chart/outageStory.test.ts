@@ -36,7 +36,7 @@ describe('outageEvents', () => {
   it('says the outage runs to midnight instead of inventing a return', () => {
     const rows = day((row, hour) => { if (hour >= 23) { row.outage = true; row.grid = 0; row.batteryDischarge = 80 } })
     const events = outageEvents(rows)
-    expect(events.at(-1)).toMatchObject({ time: '24:00', title: 'Outage lasts to midnight' })
+    expect(events.at(-1)).toMatchObject({ time: '24:00', title: 'Outage lasts to midnight', source: 'grid', hollow: true })
     expect(events.some((e) => e.title === 'Grid returns')).toBe(false)
   })
 

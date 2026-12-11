@@ -23,7 +23,7 @@ function outagePlan(): PlanResponse {
 
 function ready(): HomeData {
   const plan = outagePlan()
-  return { status: 'ready', plan, facts: homeFacts(plan, backtestFixture() as unknown as Report, 'Demo day: monsoon'), error: null }
+  return { status: 'ready', plan, facts: homeFacts(plan, backtestFixture() as unknown as Report, 'Demo day, 2 Jul 2024'), error: null }
 }
 
 function media(reduced: boolean) {
@@ -49,7 +49,6 @@ afterEach(() => {
 describe('HomePage', () => {
   it('renders all six sections in order with headings', () => {
     render(<HomePage />)
-    // Accessible names: what a screen reader announces (the animated hero words are aria-hidden duplicates).
     const headings = sections().map((s) => within(s).getAllByRole('heading')[0])
     const names = [
       'Keep the lights on. Cut the energy bill.',
@@ -61,9 +60,35 @@ describe('HomePage', () => {
     ]
     expect(headings).toHaveLength(names.length)
     headings.forEach((heading, i) => expect(heading).toHaveAccessibleName(names[i]))
-    expect(screen.getByText(/Gridpilot AI plans solar, battery and generator for tomorrow/)).toBeInTheDocument()
+    expect(screen.getByText('AI energy planner for factories, hospitals and campuses')).toBeInTheDocument()
+    expect(screen.getByText(/Gridpilot AI plans solar, battery, grid and generator for tomorrow/)).toBeInTheDocument()
     expect(screen.getByText('Simulated factory data · historical replay · illustrative model of the DIU campus')).toBeInTheDocument()
     expect(screen.getByText('Built for the International AI Builders Congress 2026, hosted by Daffodil International University')).toBeInTheDocument()
+  })
+
+  it('preserves the hero heading text with eight words in reveal order', () => {
+    render(<HomePage />)
+    const name = 'Keep the lights on. Cut the energy bill.'
+    const heading = screen.getByRole('heading', { level: 1, name })
+
+    expect(heading.textContent?.replace(/\s+/g, ' ').trim()).toBe(name)
+    const words = heading.querySelectorAll<HTMLSpanElement>('span.home-mask-word')
+    expect(Array.from(words, (word) => word.style.getPropertyValue('--i'))).toEqual([
+      '0', '1', '2', '3', '4', '5', '6', '7',
+    ])
+  })
+
+  it('wraps each word of the problem heading and preserves its full text', () => {
+    render(<HomePage />)
+    const name = 'The problem: power cuts and peak prices'
+    const heading = screen.getByRole('heading', { level: 2, name })
+
+    expect(heading.textContent).toBe(name)
+    const words = heading.querySelectorAll<HTMLSpanElement>(':scope > span.home-title-word')
+    expect(Array.from(words, (word) => word.textContent)).toEqual(name.split(' '))
+    words.forEach((word, index) => {
+      expect(word.style.getPropertyValue('--i')).toBe(String(index))
+    })
   })
 
   it('proof numbers equal homeFacts output', () => {
@@ -84,6 +109,7 @@ describe('HomePage', () => {
     expect(worse).toHaveClass('home-change--neutral')
     expect(box.getAllByText('20.0 % lower')[0]).toHaveClass('home-change--good')
     expect(box.getByText('Historical replay of 2024 on simulated factory data')).toBeInTheDocument()
+    expect(box.getByText('Across all of 2024')).toBeInTheDocument()
     // The outage and peak windows come from the plan, not hard-coded text.
     expect(screen.getAllByText(facts!.outageWindow!).length).toBeGreaterThan(0)
     expect(screen.getByText('17:00–23:00')).toBeInTheDocument()
@@ -92,6 +118,19 @@ describe('HomePage', () => {
   it('sets the document title to the product name', () => {
     render(<HomePage />)
     expect(document.title).toBe('Gridpilot AI')
+  })
+
+  it('shows settled chips alongside the dated demo totals', () => {
+    data.value.facts!.dayDeltas = {
+      cost: { text: '9.5% lower', versus: 'vs solar-first rule (settled)', tone: 'good', direction: 'down' },
+      co2: { text: '10.0% higher', versus: 'vs solar-first rule (settled)', tone: 'bad', direction: 'up' },
+    }
+    render(<HomePage />)
+    const box = within(proof())
+    expect(box.getByRole('heading', { name: 'Demo day, 2 Jul 2024' })).toBeInTheDocument()
+    expect(box.getByText('9.5% lower')).toHaveClass('home-change--good')
+    expect(box.getByText('10.0% higher')).toHaveClass('home-change--bad')
+    expect(box.getByText('Compared with the solar-first rule on this day (settled).')).toBeInTheDocument()
   })
 
   it('shows no numbers when the backend fails', async () => {
@@ -161,8 +200,10 @@ describe('HomePage', () => {
     expect(scroll.mock.contexts.at(-1)).toBe(all[2])
     fireEvent.keyDown(window, { key: 'End' })
     expect(scroll.mock.contexts.at(-1)).toBe(all[5])
+    expect(document.querySelector('.home')).toHaveAttribute('data-slide', 'live')
     fireEvent.click(screen.getByRole('button', { name: 'Go to section: The proof' }))
     expect(scroll.mock.contexts.at(-1)).toBe(all[3])
+    expect(document.querySelector('.home')).toHaveAttribute('data-slide', 'proof')
     expect(screen.getByRole('button', { name: 'Go to section: The proof' })).toHaveAttribute('aria-current', 'step')
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(scroll.mock.contexts.at(-1)).toBe(all[1])

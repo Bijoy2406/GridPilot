@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request
 
-from energy_brain.api.deps import ServiceDep, api_error, client_key
+from energy_brain.api.deps import ServiceDep, api_error, client_key, whatif_rate_error
 from energy_brain.api.models import CloudRequest, CloudResponse, ErrorBody, PlanRequest, PlanResponse
 from energy_brain.api.service import InvalidOverrides, RateLimited
 
@@ -31,16 +31,7 @@ def plan(req: PlanRequest, request: Request, service: ServiceDep) -> PlanRespons
     except InvalidOverrides as exc:
         raise api_error(422, "invalid_overrides", str(exc)) from None
     except RateLimited as exc:
-        raise _limited(exc) from None
-
-
-def _limited(exc: RateLimited):
-    return api_error(
-        429,
-        "rate_limited",
-        "Too many what-if computations; please wait and try again.",
-        retry_after_s=round(exc.retry_after_s, 1),
-    )
+        raise whatif_rate_error(exc) from None
 
 
 @router.post(
@@ -62,4 +53,4 @@ def cloud(req: CloudRequest, request: Request, service: ServiceDep) -> CloudResp
     try:
         return service.cloud_response(req, client_key(request))
     except RateLimited as exc:
-        raise _limited(exc) from None
+        raise whatif_rate_error(exc) from None

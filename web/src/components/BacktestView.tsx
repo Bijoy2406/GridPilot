@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import { baselines, useBacktestDays, useBacktestReport } from '../backtest/data'
 import type { BacktestData, Comparison, Report, WeightSummary } from '../backtest/data'
 import { savingWords } from '../backtest/comparison'
@@ -9,12 +10,21 @@ import ReportDownload from './ReportDownload'
 import BacktestChart from '../chart/BacktestChart'
 import { useLimitsNavigation } from '../hooks/useLimitsNavigation'
 
+function ComparisonResult({ saved, children }: { saved: number; children: ReactNode }) {
+  const tone = saved > 0 ? 'good' : saved < 0 ? 'bad' : 'neutral'
+  const Arrow = { good: ArrowDownRight, bad: ArrowUpRight, neutral: Minus }[tone]
+  return <p className={`comparison-result kpi-delta--${tone}`}>
+    <span className="kpi-badge" aria-hidden="true"><Arrow size={14} strokeWidth={2.25} /></span>
+    {children}
+  </p>
+}
+
 function ComparisonCard({ name, values, requested, onSeeLimits }: { name: string; values: Comparison; requested: number; onSeeLimits: () => void }) {
   return <article tabIndex={0} className="panel comparison-card" aria-label={`Gridpilot AI vs ${name}`}>
     <p className="eyebrow">GRIDPILOT AI VS BASELINE</p>
     <h3>{name}</h3>
-    <p className="comparison-result"><AnimatedValue value={values.cost_saved_bdt} format={amount => `${savingWords(values.cost_saved_pct, 'cost')} (${formatBdt(Math.abs(amount))} BDT ${values.cost_saved_bdt >= 0 ? 'less' : 'more'})`} /></p>
-    <p className="comparison-result"><AnimatedValue value={values.co2_saved_kg} format={amount => `${savingWords(values.co2_saved_pct, 'CO2')} (${formatKg(Math.abs(amount))} kg ${values.co2_saved_kg >= 0 ? 'less' : 'more'})`} /></p>
+    <ComparisonResult saved={values.cost_saved_bdt}><AnimatedValue value={values.cost_saved_bdt} format={amount => `${savingWords(values.cost_saved_pct, 'cost')} (${formatBdt(Math.abs(amount))} BDT ${values.cost_saved_bdt >= 0 ? 'less' : 'more'})`} /></ComparisonResult>
+    <ComparisonResult saved={values.co2_saved_kg}><AnimatedValue value={values.co2_saved_kg} format={amount => `${savingWords(values.co2_saved_pct, 'CO₂')} (${formatKg(Math.abs(amount))} kg ${values.co2_saved_kg >= 0 ? 'less' : 'more'})`} /></ComparisonResult>
     <p className="muted">Adjusted results vs {name} · synthetic data, 2024 replay. <button type="button" className="limits-link" onClick={onSeeLimits}>See limits</button></p>
     <ul className="comparison-facts">
       <li><AnimatedValue value={Math.abs(values.generator_hours_saved)} format={formatHours} /> {values.generator_hours_saved >= 0 ? 'fewer' : 'more'} generator hours vs {name}</li>
@@ -90,7 +100,8 @@ export default function BacktestView({ source, limitsRequest, onSeeLimits }: { s
   return <div className="backtest-view" ref={content}>
     <div><h2>Backtest results</h2><p className="muted">Baseline vs Gridpilot AI · adjusted settlement · synthetic data, 2024 replay</p></div>
     <div className="segmented-control backtest-weights" role="group" aria-label="Backtest weight">
-      {([[0.5, 'Balanced w = 0.5 (headline)'], [1, 'Cheapest w = 1'], [0, 'Cleanest w = 0']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={weight === value} onClick={() => setWeight(value)}>{label}</button>)}
+      {([[0.5, 'Balanced (headline)'], [1, 'Cheapest'], [0, 'Cleanest']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={weight === value}
+        title={`${Math.round(value * 100)}% cost, ${Math.round((1 - value) * 100)}% CO₂`} onClick={() => setWeight(value)}>{label}</button>)}
     </div>
     <p className="warning backtest-caution">Read with caution: synthetic load, simulated PV and synthetic outages; 2024 replay on one simulated site. <button type="button" className="limits-link" onClick={onSeeLimits}>See limits</button></p>
     <ReportDownload firstDay={report.config.first_day} lastDay={report.config.last_day} weight={weight} />

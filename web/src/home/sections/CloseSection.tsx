@@ -17,13 +17,13 @@ export default function CloseSection({ id, headingId }: { id: string; headingId:
         <Threads color="#F5A623" accentColor="#5B8DEF" amplitude={1.1} distance={0.25} lineCount={24} opacity={0.6} enableMouseInteraction />
       </Suspense>
     </div>}
-    <div className="home-inner home-close-inner home-reveal">
+    <div className="home-inner home-close-inner">
       <p className="home-kicker">05 · Try it</p>
       <Title id={headingId} text="See it live" className="home-title home-close-title" />
       <p className="home-sub">Open the dashboard, move the cost and CO₂ slider, and ask the AI why it made each choice.</p>
       <div className="home-actions home-actions--center">
         <StarBorder as="a" href="/dashboard" className="home-button home-button--primary home-star"
-          backgroundColor="var(--c-amber)" textColor="var(--c-navy)" color="#FFFFFF" radius={26} thickness={1.5} stars={1} hover="lap">
+          backgroundColor="var(--c-amber)" textColor="var(--c-navy)" radius={26} thickness={1.5} glow={0} clickPulse={false} hover="lap">
           Open the live dashboard <ArrowRight aria-hidden="true" size={18} />
         </StarBorder>
         <a className="home-button home-button--ghost" href="/dashboard#ask">

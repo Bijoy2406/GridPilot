@@ -35,12 +35,9 @@ a.nav-pill, button.nav-pill { cursor: pointer; }
 a.nav-pill:hover, button.nav-pill:hover { background: var(--surface-tint); border-color: var(--c-blue); }
 .nav-pill:focus-visible { outline: 3px solid var(--c-blue); outline-offset: 3px; }
 button.nav-pill[aria-pressed="true"] { background: var(--c-blue); border-color: var(--c-blue); color: var(--on-accent); }
-/* A fact, not a button: quieter, no hover. */
-.nav-pill--info { font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); background: transparent; }
-.nav-pill--live { color: var(--brand-ink); background: var(--c-amber); border-color: var(--c-amber); font-size: 0.82rem; font-weight: 700; }
-.nav-pill--live .replay-dot { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--c-blue); }
+.nav-pill--live { color: var(--text-secondary); background: transparent; font-size: 0.82rem; font-weight: 600; cursor: default; }
+.nav-pill--live .replay-dot { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--c-amber); }
 
-@media (max-width: 1099px) { .nav-pill--info { display: none; } }
 @media (max-width: 560px) {
   .nav-pill--live { display: none; }
   .site-nav-actions { gap: 0.4rem; }

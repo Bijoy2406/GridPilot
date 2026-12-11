@@ -133,9 +133,7 @@ class SlotOverride(_Model):
         return self
 
 
-class PlanRequest(_DayRequest):
-    """A normal plan or a re-solve with operator decisions fixed for selected slots."""
-
+class _OverrideRequest(_DayRequest):
     overrides: list[SlotOverride] | None = Field(
         default=None,
         max_length=96,
@@ -148,6 +146,10 @@ class PlanRequest(_DayRequest):
         if value and len({v.time for v in value}) != len(value):
             raise ValueError("duplicate override time; use one override per slot")
         return value
+
+
+class PlanRequest(_OverrideRequest):
+    """A normal plan or a re-solve with operator decisions fixed for selected slots."""
 
 
 class CloudRequest(_DayRequest):
@@ -163,8 +165,8 @@ class CloudRequest(_DayRequest):
     )
 
 
-class ExplainRequest(_DayRequest):
-    """A question about the plan for (date, w)."""
+class ExplainRequest(_OverrideRequest):
+    """A question about the plan for (date, w), optionally with operator overrides."""
 
     question: str = Field(description=f"operator question in English, 1-{MAX_QUESTION_CHARS} characters")
 
@@ -417,6 +419,7 @@ class ExplainResponse(ExplainerAnswer):
     live_error: str | None = Field(
         default=None, description="the live call's error when a stored answer was served instead"
     )
+    overrides_applied: int = Field(default=0, description="number of operator overrides used in the answer")
 
 
 # ---------------------------------------------------------------------------------------------- /health
