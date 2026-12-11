@@ -4,6 +4,8 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import BuildingPanel from './BuildingPanel'
 import CampusFallback from './CampusFallback'
 import CampusLegend from './CampusLegend'
+import CampusSupply from './CampusSupply'
+import { useSlidingIndicator } from '../hooks/useSlidingIndicator'
 import CampusTimeline from './CampusTimeline'
 import { campus } from './campusData'
 import type { Quality } from './scene/geometry'
@@ -12,11 +14,12 @@ import { campusSlotState, slotCount, type CampusMode } from './campusState'
 import StatusTag from './StatusTag'
 import { STATUS_LABEL, buildingStatus } from './status'
 import {
-  MODE_LABEL, announcement, initialSlot, nextSlot, outageBlocks, outageLabel, playIntervalMs,
+  MODE_LABEL, announcement, initialSlot, keyMoment, nextSlot, outageBlocks, outageLabel, slotDelayMs, type Speed,
 } from './timeline'
 import { useAnimating } from './useAnimating'
 import { SceneBoundary, webglAvailable } from './webgl'
 import './campus.css'
+import { RAIN_NOTE, useWeather, weatherAt } from './weather'
 
 const CampusCanvas = lazy(() => import('./scene/CampusCanvas'))
 
@@ -87,13 +90,18 @@ function CampusLive({ plan, theme, quality: forced, dayLabel, changeDay, mode, s
   const slot = slotState.plan === plan ? Math.min(slotState.slot, count - 1) : initialSlot(count)
   const setSlot = useCallback((s: number) => setSlotState({ plan, slot: s }), [plan])
   const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState<Speed>(1)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const listRefs = useRef(new Map<string, HTMLButtonElement>())
   const view = useRef<HTMLElement>(null)
   const stageWrap = useRef<HTMLDivElement>(null)
   const scrollToPanel = useRef(false)
+  const modeIndicator = useSlidingIndicator()
 
   const state = useMemo(() => campusSlotState(plan, slot, mode), [plan, slot, mode])
+  // Observed weather for the day drives the painted sky; the line under the day says what the sky is based on.
+  const weather = useWeather(plan.date)
+  const slotWeather = weatherAt(weather, Number(state.time.slice(0, 2)) * 60 + Number(state.time.slice(3, 5)))
   const outages = useMemo(() => outageBlocks(plan.signals.outage.slice(0, count))
     .map((b) => ({ ...b, label: outageLabel(plan, b) })), [plan, count])
   // Playback stops when the browser tab is hidden or the view is off screen (e.g. another dashboard tab); the user presses Play again.
@@ -103,16 +111,30 @@ function CampusLive({ plan, theme, quality: forced, dayLabel, changeDay, mode, s
     if (!animating) setPlaying(false)
   }, [animating])
 
-  // Play: one slot per tick, stopping at the end of the day.
+  // Every slot of the day in this mode, so playback knows which moments to slow down for.
+  const states = useMemo(() => Array.from({ length: count }, (_, i) => campusSlotState(plan, i, mode)), [plan, count, mode])
+  const moment = keyMoment(states, slot)
+
+  // Play: one slot at a time, stopping at the end of the day. Quiet slots pass quickly; the outage and moments
+  // when the grid, battery or generator switch stay on screen longer (slotDelayMs), scaled by the speed button.
+  // The timer reschedules itself and reads the latest slot states and speed from a ref, so a speed or mode
+  // change applies from the next slot without restarting playback.
+  const pacing = useRef({ states, slot, speed })
+  useEffect(() => { pacing.current = { states, slot, speed } }, [states, slot, speed])
   useEffect(() => {
     if (!isPlaying) return
-    const id = window.setInterval(() => {
-      setSlotState((prev) => {
-        const current = prev.plan === plan ? prev.slot : initialSlot(count)
-        return { plan, slot: nextSlot(current, count) ?? current }
-      })
-    }, playIntervalMs(count))
-    return () => window.clearInterval(id)
+    let current = pacing.current.slot
+    let id = 0
+    const delay = (s: number) => slotDelayMs(pacing.current.states, s, pacing.current.speed)
+    const tick = () => {
+      const next = nextSlot(current, count)
+      if (next === null) return
+      current = next
+      setSlotState({ plan, slot: next })
+      id = window.setTimeout(tick, delay(next))
+    }
+    id = window.setTimeout(tick, delay(current))
+    return () => window.clearTimeout(id)
   }, [isPlaying, plan, count])
   useEffect(() => {
     if (isPlaying && nextSlot(slot, count) === null) setPlaying(false)
@@ -180,10 +202,13 @@ function CampusLive({ plan, theme, quality: forced, dayLabel, changeDay, mode, s
   return <section className="campus-view" aria-label="Campus view" onKeyDown={onViewKeyDown} ref={view}>
     <div className="campus-daybar">
       <p className="campus-day">{plan.date}{dayLabel ? ` — ${dayLabel}` : ''} · weight {plan.weight.toFixed(2)}</p>
+      {slotWeather && <p className="campus-weather">
+        Sky at {state.time}: {Math.round(slotWeather.cloud * 100)} % cloud (observed){slotWeather.rain ? ` · ${RAIN_NOTE}` : ''}
+      </p>}
       {changeDay}
     </div>
     <div className="campus-toolbar">
-      <div className="segmented-control campus-mode" role="group" aria-label="Compare the campus">
+      <div ref={modeIndicator} className="segmented-control campus-mode" role="group" aria-label="Compare the campus">
         {MODES.map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
           {MODE_LABEL[m]}
         </button>)}
@@ -206,17 +231,18 @@ function CampusLive({ plan, theme, quality: forced, dayLabel, changeDay, mode, s
                 <Suspense fallback={<div className="campus-stage-loading">Loading the 3D campus…</div>}>
                   <CampusCanvas state={state} theme={theme} selectedId={selectedId} hoveredId={hoveredId}
                     onSelect={select} onHover={setHoveredId} autoRotate={isPlaying && !selectedId} quality={quality}
-                    className="campus-canvas" />
+                    className="campus-canvas" date={plan.date} weather={weather} />
                 </Suspense>
               </SceneBoundary>
               : fallback}
           </div>
+          <CampusSupply supply={state.siteSupply} />
           {selected && selectedState && <BuildingPanel building={selected} state={selectedState} site={state}
             onClose={close} />}
         </div>
         <CampusTimeline count={count} slot={slot} time={state.time} outage={state.outage} outages={outages}
           playing={isPlaying} playDisabled={reduced} onChange={(s) => { setPlaying(false); setSlot(s) }}
-          onTogglePlay={togglePlay} />
+          onTogglePlay={togglePlay} speed={speed} onSpeed={setSpeed} moment={isPlaying ? moment : null} />
       </div>
 
       <aside className="campus-side" aria-label="Campus details">

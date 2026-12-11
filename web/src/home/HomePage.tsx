@@ -74,7 +74,7 @@ export default function HomePage() {
   const ids = (i: number) => ({ id: SECTIONS[i].id, headingId: `${SECTIONS[i].id}-title` })
 
   return <div className={`home${animate ? ' home--motion' : ''}`}>
-    <HomeNav theme={theme} />
+    <HomeNav />
     <nav className="home-dots" aria-label="Sections">
       <ol>
         {SECTIONS.map((section, i) => <li key={section.id}>

@@ -2,6 +2,7 @@ import type { PlanResponse } from '../api/client'
 import { slotTimeLabel } from '../chart/scheduleData'
 import { campus } from './campusData'
 import type { CampusData } from './campusData'
+import { daylightAt, sunTimes } from './sun'
 
 export type PowerSource = 'grid' | 'solar' | 'battery' | 'generator'
 export type CampusMode = 'grid-only' | 'plan'
@@ -39,18 +40,6 @@ const zeroMix = (): SupplyMix => ({ grid: 0, solar: 0, battery: 0, generator: 0 
 
 export function slotCount(plan: PlanResponse): number {
   return plan.plan.schedule.base_load_kw.length
-}
-
-const SUNRISE_MIN = 5 * 60 + 45
-const SUNSET_MIN = 18 * 60 + 15
-
-/**
- * Day/night factor in [0, 1] from the slot's local clock time (minutes since midnight): 0 before 05:45 and
- * from 18:15, otherwise a half sine peaking at 1 at 12:00. Presentation only; not a solar forecast.
- */
-function daylightAt(minutes: number): number {
-  if (minutes <= SUNRISE_MIN || minutes >= SUNSET_MIN) return 0
-  return Math.sin((Math.PI * (minutes - SUNRISE_MIN)) / (SUNSET_MIN - SUNRISE_MIN))
 }
 
 function dominantOf(mix: SupplyMix): PowerSource | null {
@@ -121,7 +110,8 @@ export function campusSlotState(
     slot, time, outage, mode, siteDemandKw, siteSupply,
     evChargeKw: ev,
     batterySocKwh: mode === 'plan' ? s.battery_soc_kwh[slot] : 0,
-    daylight: daylightAt(hours * 60 + minutes),
+    // Day/night from the real sunrise and sunset at the site on the plan's date. Presentation only.
+    daylight: daylightAt(hours * 60 + minutes, sunTimes(plan.date)),
     buildings,
   }
 }

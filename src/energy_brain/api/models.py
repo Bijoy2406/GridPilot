@@ -462,3 +462,24 @@ class HealthResponse(_Model):
     explain_cache: str = Field(description="fallback / prefer / off (EB_EXPLAIN_CACHE)")
     cache: CacheStats
     warmup: WarmupStatus
+
+
+# ---------------------------------------------------------------------------------------------- /weather
+
+
+class WeatherHour(_Model):
+    hour: int = Field(ge=0, le=23, description="local clock hour (site time), 0..23")
+    cloud_cover_pct: float = Field(description="observed cloud cover, percent")
+    relative_humidity_pct: float = Field(description="observed relative humidity, percent")
+
+
+class WeatherResponse(_Model):
+    """Observed historical weather for one day, for the campus view's sky; not a forecast and not live."""
+
+    date: Date
+    available: bool = Field(description="false when the weather history has no hours for this date")
+    source: Literal["processed", "sample", "none"] = Field(
+        description="which weather file the hours came from"
+    )
+    hours: list[WeatherHour] = Field(description="one entry per hour present in the history (usually 24)")
+    note: str = Field(description="what the data is and is not (no rainfall is recorded)")

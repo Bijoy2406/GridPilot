@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { CampusData, GroundFeature } from '../campusData'
-import { PLINTH_MARGIN, fieldFrame, toShapePoints, type Frame } from './geometry'
+import { PLINTH_MARGIN, fieldFrame, plinthCorners, toShapePoints, type Frame } from './geometry'
 import type { ScenePalette } from './palette'
 import { flatShape } from './shapes'
 import { courtTexture, pitchTexture } from './textures'
@@ -100,13 +100,21 @@ export default function Ground({ data, palette, shadows }: GroundProps) {
   ], [palette])
   useEffect(() => () => plinthMaterials.forEach((m) => m.dispose()), [plinthMaterials])
   const courts = data.ground.filter((g) => g.kind === 'court')
+  // The shadow catcher under the base only reaches a little past it: enough for the soft "floating model" shadow,
+  // never so far that a low sun's building shadows land on the painted sky.
+  const apron = useMemo(() => {
+    const c = plinthCorners(data)
+    const w = c[1][0] - c[0][0]
+    const l = c[2][2] - c[1][2]
+    return { w: w * 1.18, l: l * 1.18, x: (c[0][0] + c[1][0]) / 2, z: (c[1][2] + c[2][2]) / 2 }
+  }, [data])
   return <group name="ground">
     {/* ExtrudeGeometry groups: 0 = top/bottom caps (lawn), 1 = sides (model base edge). */}
     <mesh geometry={plinth} receiveShadow raycast={() => null}
       material={plinthMaterials} />
-    {shadows && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -PLINTH_DEPTH - 1.7, 0]} receiveShadow
+    {shadows && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[apron.x, -PLINTH_DEPTH - 1.7, apron.z]} receiveShadow
       raycast={() => null}>
-      <planeGeometry args={[1600, 1600]} />
+      <planeGeometry args={[apron.w, apron.l]} />
       <shadowMaterial transparent opacity={0.14} />
     </mesh>}
     {data.ground.map((g) => <Feature key={g.id} feature={g} palette={palette} />)}

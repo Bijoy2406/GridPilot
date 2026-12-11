@@ -12,9 +12,9 @@ import TradeoffView from './components/TradeoffView'
 import { PlanSkeleton, SelectSkeleton } from './components/Skeleton'
 import { createBacktestData } from './backtest/data'
 import type { BacktestData } from './backtest/data'
-import HeaderAtmosphere from './components/HeaderAtmosphere'
-import ShinyText from './fx/ShinyText'
-import { useReducedMotion } from './hooks/useReducedMotion'
+import BrandLogo from './components/BrandLogo'
+import SiteNav from './components/SiteNav'
+import { useSlidingIndicator } from './hooks/useSlidingIndicator'
 import { useDashboardMotion } from './hooks/useDashboardMotion'
 import ThemeToggle from './components/ThemeToggle'
 import { useDocumentTheme } from './hooks/useDocumentTheme'
@@ -80,10 +80,10 @@ export default function App() {
     return { tab, visited: new Set<Tab>(['plan', tab]), limitsRequest: window.location.hash === '#limits' ? 1 : 0 }
   })
   const shell = useRef<HTMLDivElement>(null)
-  const reducedMotion = useReducedMotion()
   const theme = useDocumentTheme()
   useDashboardMotion(shell, tabs.tab)
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([])
+  const tabsIndicator = useSlidingIndicator()
   const [days, setDays] = useState<ApiResult<DayInfo[]> | null>(null)
   const [selectedDate, setSelectedDate] = useState('')
   const [weight, setWeight] = useState(0.5)
@@ -160,33 +160,20 @@ export default function App() {
 
   return (
     <div className="app-shell" ref={shell}>
-      <header className="page-header">
-        <HeaderAtmosphere />
-        <div className="header-inner container-wrap">
-          <div className="brand-cluster">
-            <h1 className="brand-heading">
-              <span className="brand-lockup" aria-label="Gridpilot AI">
-                <ShinyText className="brand-sheen" color="transparent" shineColor="var(--on-brand)" speed={3} delay={5} shineWidth={18} disabled={reducedMotion}>
-                  <img src="/logo-mark-light.png" alt="" className="brand-logo" />
-                </ShinyText>
-                <span className="brand-name" aria-hidden="true">Gridpilot <strong>AI</strong></span>
-              </span>
-            </h1>
-            <span className="brand-subtitle">DHAKA MICROGRID · AI DISPATCH</span>
-          </div>
-          <div className="header-meta">
-            <ThemeToggle />
-            <a className="meta-pill" href="/">Home</a>
-            <button type="button" ref={demoToggle} className="meta-pill demo-toggle" aria-pressed={demoStep !== null}
-              onClick={() => { if (demoStep === null) goDemoStep(0); else closeDemo() }}>Demo mode</button>
-            <span className="meta-pill">1,000 kWh BESS</span>
-            <span className="meta-pill">96 Slots · 15m</span>
-            <span className="replay-label"><span className="replay-dot" aria-hidden="true" />Historical replay</span>
-          </div>
-        </div>
-        {demoStep !== null && <DemoGuide step={demoStep} onStep={goDemoStep} onClose={closeDemo} onPareto={() => selectTab('tradeoff')} />}
-      </header>
+      <SiteNav className="dashboard-nav"
+        below={demoStep !== null && <DemoGuide step={demoStep} onStep={goDemoStep} onClose={closeDemo} onPareto={() => selectTab('tradeoff')} />}>
+        <ThemeToggle />
+        <button type="button" ref={demoToggle} className="nav-pill demo-toggle" aria-pressed={demoStep !== null}
+          onClick={() => { if (demoStep === null) goDemoStep(0); else closeDemo() }}>Demo mode</button>
+        <span className="nav-pill nav-pill--info">1,000 kWh BESS</span>
+        <span className="nav-pill nav-pill--info">96 slots · 15 min</span>
+        <span className="nav-pill nav-pill--live"><span className="replay-dot" aria-hidden="true" />Historical replay</span>
+      </SiteNav>
       <div className="page-body container-wrap">
+        <div className="page-title">
+          <h1>Dispatch dashboard</h1>
+          <p>Dhaka commercial microgrid · AI dispatch</p>
+        </div>
         <p className="honesty-strip">
           <svg className="strip-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
             <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
@@ -194,7 +181,7 @@ export default function App() {
           <span>Synthetic load, simulated PV, synthetic outages. Historical replay.</span>
         </p>
         <main>
-          <div className="page-tabs" role="tablist" aria-label="Gridpilot AI views">
+          <div ref={tabsIndicator} className="page-tabs" role="tablist" aria-label="Gridpilot AI views">
             {["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'].map((label, index) => <button key={label} type="button" role="tab"
               id={`${tabOrder[index]}-tab`} aria-controls={`${tabOrder[index]}-panel`}
               aria-selected={tabs.tab === tabOrder[index]} tabIndex={tabs.tab === tabOrder[index] ? 0 : -1}
@@ -255,7 +242,7 @@ export default function App() {
         <div className="footer-inner container-wrap">
           <div className="footer-grid">
             <div className="footer-brand">
-              <span className="brand-lockup footer-lockup" aria-hidden="true"><img src="/logo-mark-light.png" alt="" className="footer-logo" /><span className="brand-name">Gridpilot <strong>AI</strong></span></span>
+              <BrandLogo tone="light" className="footer-lockup" />
               <p className="footer-title">Dhaka Commercial Microgrid</p>
               <p className="footer-desc">
                 Multi-agent dispatch optimizer scheduling solar PV, battery storage, EV charging, and diesel backup within HVAC comfort limits.

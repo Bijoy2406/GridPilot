@@ -4,6 +4,7 @@ import { planFixture } from '../test/fixtures'
 import type { Building, CampusData } from './campusData'
 import { campus } from './campusData'
 import { campusSlotState, slotCount } from './campusState'
+import { daylightAt, sunTimes } from './sun'
 
 const square: Building['footprint'] = [[0, 0], [1, 0], [1, -1], [0, -1]]
 const mk = (id: string, loadShare: number, hvacShare: number, solarRoof: boolean): Building => ({
@@ -147,17 +148,19 @@ describe('campusSlotState', () => {
     expect(roofs(40, 'grid-only')).toEqual([false, false])
   })
 
-  it('daylight follows a sine between 05:45 and 18:15', () => {
+  it('daylight follows a sine between the real sunrise and sunset of the plan date', () => {
     const p = plan({})
+    const { sunrise, sunset } = sunTimes(p.date)
     const d = (i: number) => campusSlotState(p, i, 'plan', data).daylight
+    const slotAt = (minutes: number) => Math.floor(minutes / 15)
     expect(d(0)).toBe(0)
-    expect(d(23)).toBe(0) // 05:45
-    expect(d(24)).toBeGreaterThan(0) // 06:00
-    expect(d(24)).toBeCloseTo(Math.sin((Math.PI * 15) / 750), 9)
-    expect(d(48)).toBeCloseTo(1, 12) // 12:00
-    expect(d(72)).toBeCloseTo(Math.sin((Math.PI * 15) / 750), 9) // 18:00
-    expect(d(73)).toBe(0) // 18:15
-    expect(d(95)).toBe(0) // 23:45
+    expect(d(slotAt(sunrise))).toBe(0) // the slot that starts before sunrise
+    expect(d(slotAt(sunrise) + 1)).toBeGreaterThan(0)
+    expect(d(slotAt(sunset) + 1)).toBe(0)
+    expect(d(95)).toBe(0)
+    const noon = slotAt((sunrise + sunset) / 2)
+    expect(d(noon)).toBeGreaterThan(0.99)
+    expect(d(24)).toBeCloseTo(daylightAt(360, { sunrise, sunset }), 12) // 06:00
     expect(campusSlotState(p, 48, 'plan', data).time).toBe('12:00')
   })
 
