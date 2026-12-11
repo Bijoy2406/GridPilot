@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import DotBackdrop from '../components/DotBackdrop'
 import { useDocumentTheme } from '../hooks/useDocumentTheme'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import HomeNav from './HomeNav'
@@ -74,6 +75,7 @@ export default function HomePage() {
   const ids = (i: number) => ({ id: SECTIONS[i].id, headingId: `${SECTIONS[i].id}-title` })
 
   return <div className={`home${animate ? ' home--motion' : ''}`}>
+    <DotBackdrop place="home" />
     <HomeNav />
     <nav className="home-dots" aria-label="Sections">
       <ol>
