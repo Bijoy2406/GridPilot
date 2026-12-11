@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
+import ExplainerPanel from './components/ExplainerPanel'
 import type { components } from './api/generated'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture } from './test/backtestFixture'
@@ -63,19 +64,20 @@ it('sends exact suggestions with selected date and solved weight; shows verified
     body: JSON.stringify({ date: '2024-07-02', w: 0.31, question: questions[0] }), signal: expect.any(AbortSignal),
   }))
   expect(screen.getByText('Day 2024-07-02, w = 0.50')).toBeInTheDocument()
-  const mark = screen.getByRole('button', { name: '269.8 kW: get_slot -> generator_kw (number)' })
+  const mark = screen.getByRole('button', { name: '269.8 kW: checked against the plan' })
   expect(mark).toHaveAttribute('tabindex', '0')
-  expect(mark).toHaveAttribute('title', 'get_slot -> generator_kw (number)')
+  // One plain-language hint only: no tool or field names, and no second (browser) tooltip on top of it.
+  expect(mark).not.toHaveAttribute('title')
   await waitFor(() => expect(input).toHaveFocus())
   expect(mark.tagName).toBe('MARK')
   act(() => mark.focus())
-  expect(screen.getByRole('tooltip')).toHaveTextContent('get_slot -> generator_kw (number)')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Checked against the plan')
   fireEvent.keyDown(mark, { key: 'Escape' })
   fireEvent.click(mark)
-  expect(screen.getByRole('tooltip')).toHaveTextContent('get_slot -> generator_kw (number)')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Checked against the plan')
   fireEvent.keyDown(mark, { key: 'Escape' })
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-  // The bulky "Sources" dropdown was removed; each number's source stays available in its tooltip.
+  // The bulky "Sources" dropdown was removed; each checked number only says it was checked against the plan.
   expect(screen.queryByText('Sources')).not.toBeInTheDocument()
 })
 
@@ -103,7 +105,7 @@ it('shows banners first, stored metadata and live failure', async () => {
   expect(screen.getByText('Live call failed: timeout')).toBeInTheDocument()
   const warning = screen.getByText('NOT SAFE TO EXECUTE')
   expect(warning.closest('.warning')).toHaveTextContent('Forecast fallback used.')
-  expect(warning.compareDocumentPosition(screen.getByRole('button', { name: '269.8 kW: get_slot -> generator_kw (number)' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(warning.compareDocumentPosition(screen.getByRole('button', { name: '269.8 kW: checked against the plan' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('warns about unverified numbers without formatting them', async () => {
@@ -255,6 +257,20 @@ it('rejects empty input, limits to 500 characters, trims questions and distingui
   expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/explain', expect.objectContaining({
     body: JSON.stringify({ date: '2024-07-02', w: 0.5, question: 'Why?\nNow' }),
   }))
+})
+
+it('puts the dock label inside the launcher and supports opening and closing with the keyboard', async () => {
+  const user = userEvent.setup()
+  render(<ExplainerPanel date="2024-07-02" weight={0.5} />)
+  const launcher = screen.getByRole('button', { name: 'Open plan explainer' })
+  expect(within(launcher).getByText('Ask about your plan')).toBeVisible()
+  await user.tab()
+  expect(launcher).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('dialog', { name: 'Gridpilot AI Assistant' })).toBeVisible()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(launcher).toHaveFocus()
 })
 
 it('opens a labelled dialog, closes from the header and launcher, and returns focus on Escape', async () => {

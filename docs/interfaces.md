@@ -515,6 +515,7 @@ are computed by the tools**, never by the LLM. Arguments are validated against t
 | `get_risk_log` | – | ok, re-plans, reserve, stress scenario, each finding parsed (`risk.parse_reason`) with slot ranges as times |
 | `get_forecast_note` | – | forecast and signal fallback flags and parsed notes |
 | `get_backtest_totals` | – | year totals vs each named baseline at the plan's weight, and this date's settled row; `{"available": false, "reason": "date ... not in backtest"}` otherwise |
+| `get_system_overview` | – | a vetted description of Gridpilot AI in seven topics (what it is, the problem, how it works, why it is efficient, trust and safety, who it is for, the dashboard); general text, not plan data |
 
 `binding` flags (computed in code, the only basis for a "why"): `outage_grid_unavailable`,
 `grid_at_import_limit`, `battery_full`, `battery_at_min_soc` (SoC floor incl. reserve), `battery_charge_at_max`,

@@ -64,3 +64,8 @@ export function outageBlocks(rows: readonly ScheduleRow[]): [string, string][] {
   })
   return blocks
 }
+
+/** Slot positions of a label on the hour, every `everyHours` hours (the first slot is midnight). */
+export function timeTicks(rows: readonly ScheduleRow[], everyHours: number): number[] {
+  return rows.flatMap((row, slot) => row.time.endsWith(':00') && Number(row.time.slice(0, 2)) % everyHours === 0 ? [slot] : [])
+}

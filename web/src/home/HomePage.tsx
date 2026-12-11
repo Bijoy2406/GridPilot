@@ -74,7 +74,7 @@ export default function HomePage() {
   const next = useCallback(() => go(1), [go])
   const ids = (i: number) => ({ id: SECTIONS[i].id, headingId: `${SECTIONS[i].id}-title` })
 
-  return <div className={`home${animate ? ' home--motion' : ''}`}>
+  return <div className={`home${animate ? ' home--motion' : ''}`} data-slide={SECTIONS[current].id}>
     <DotBackdrop place="home" />
     <HomeNav />
     <nav className="home-dots" aria-label="Sections">

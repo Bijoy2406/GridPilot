@@ -4,8 +4,9 @@ import {
   ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import type { PlanResponse } from '../api/client'
-import { buildScheduleRows, formatKw, formatKwh, outageBlocks, peakSlots } from './scheduleData'
+import { buildScheduleRows, formatKw, formatKwh, outageBlocks, peakSlots, timeTicks } from './scheduleData'
 import type { ScheduleRow } from './scheduleData'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 
 // Navy + solar series palette for colour-blind distinguishability:
@@ -33,9 +34,10 @@ function SlotTooltip({ row, battery }: { row?: ScheduleRow; battery: boolean }) 
   </div>
 }
 
-export default function ScheduleCharts({ response }: { response: PlanResponse }) {
+export default function ScheduleCharts({ response, diagnostic = !response.safe }: { response: PlanResponse; diagnostic?: boolean }) {
   const id = useId()
   const reducedMotion = useReducedMotion()
+  const narrow = useMediaQuery('(max-width: 520px)')
   const animation = { isAnimationActive: !reducedMotion, animationBegin: 0, animationDuration: 300, animationEasing: 'ease' as const }
   const rows = useMemo(() => buildScheduleRows(response), [response])
   const data = useMemo(() => {
@@ -48,7 +50,8 @@ export default function ScheduleCharts({ response }: { response: PlanResponse })
   const outages = outageBlocks(rows)
   const peakTimes = new Set(peakSlots(rows).map((row) => row.time))
   const peaks = outageBlocks(rows.map((row) => ({ ...row, outage: peakTimes.has(row.time) })))
-  const ticks = rows.flatMap((row, slot) => row.time.endsWith(':00') && Number(row.time.slice(0, 2)) % 3 === 0 ? [slot] : [])
+  // A label every 3 hours, or every 6 on a phone, where 3-hour labels run into each other.
+  const ticks = timeTicks(rows, narrow ? 6 : 3)
   const xAxis = {
     dataKey: 'slot', type: 'number' as const, domain: [0, rows.length], ticks,
     tickFormatter: (slot: number) => rows[slot]?.time ?? '',
@@ -64,13 +67,14 @@ export default function ScheduleCharts({ response }: { response: PlanResponse })
     x1={position(from)} x2={position(to)} fill="var(--outage-shade)" fillOpacity={0.3} />)
   const { soc_min_kwh: min, soc_max_kwh: max } = response.assets.battery
 
-  return <div className={`schedule-charts ${response.safe ? '' : 'diagnostic-charts'}`}>
-    {!response.safe && <p className="diagnostic-label">DIAGNOSTIC ONLY - NOT SAFE TO EXECUTE</p>}
+  return <div className={`schedule-charts${diagnostic ? ' diagnostic-charts' : ''}`}>
+    {diagnostic && <p className="diagnostic-label">DIAGNOSTIC ONLY - NOT SAFE TO EXECUTE</p>}
     <div className="chart-plots">
-      <section className="chart-section" role="region" aria-label="Energy supply and demand chart" aria-describedby={`${id}-energy-description`}>
+      <section className="chart-section energy-card" role="region" aria-label="Energy supply and demand chart" aria-describedby={`${id}-energy-description`}>
         <h3>Energy supply &amp; demand <span className="muted">kW</span></h3>
         <p id={`${id}-energy-description`} className="muted chart-description">
-          Stacked power sources and total demand including battery charging, in 15-minute slots. Site time: Asia/Dhaka.
+          Stacked power sources and total demand including battery charging, in 15-minute slots. Site time: Asia/Dhaka.{' '}
+          <span>Forecast: {response.forecast_fallback.used ? `fallback (${response.forecast_source})` : 'trained model'}</span>
         </p>
         <ul className="chart-legend" aria-label="Chart legend">
           {sources.map((source) => <li key={source.key}><span aria-hidden="true" style={{ background: source.color }} />{source.name}</li>)}
@@ -96,7 +100,7 @@ export default function ScheduleCharts({ response }: { response: PlanResponse })
           </ResponsiveContainer>
         </div>
       </section>
-      <section className="chart-section" role="region" aria-label="Battery state of charge chart" aria-describedby={`${id}-battery-description`}>
+      <section className="chart-section battery-card" role="region" aria-label="Battery state of charge chart" aria-describedby={`${id}-battery-description`}>
         <h3>Battery state of charge <span className="muted">kWh</span></h3>
         <p id={`${id}-battery-description`} className="muted chart-description">Stored energy at the end of each slot. Dashed lines mark the minimum and maximum limits; grey bands mark grid outages.</p>
         <div className="chart-frame battery-chart">
@@ -116,7 +120,5 @@ export default function ScheduleCharts({ response }: { response: PlanResponse })
         </div>
       </section>
     </div>
-    <p className="muted chart-provenance">Synthetic load, simulated PV, synthetic outages. Historical replay.</p>
-    <p className="muted">Forecast: {response.forecast_fallback.used ? 'fallback' : 'trained model'} ({response.forecast_source})</p>
   </div>
 }

@@ -5,10 +5,11 @@ export default function WeightSlider({ value = 0.5, onChange }: {
   onChange: (value: number) => void
 }) {
   const id = useId()
+  const costShare = Math.round(value * 100)
   const meaning = value === 0 ? 'Cleanest' : value === 1 ? 'Cheapest'
     : value >= 0.4 && value <= 0.6 ? 'Balanced'
-      : value < 0.4 ? 'weighted toward lower CO2' : 'weighted toward lower cost'
-  const valueText = `w = ${value.toFixed(2)} - ${meaning}`
+      : value < 0.4 ? 'weighted toward lower CO₂' : 'weighted toward lower cost'
+  const valueText = `Balance: ${costShare}% cost · ${100 - costShare}% CO₂ (${meaning})`
 
   return <div className="weight-control">
     <label htmlFor={id}>Cost vs carbon</label>
@@ -17,6 +18,6 @@ export default function WeightSlider({ value = 0.5, onChange }: {
       onChange={(event) => onChange(event.target.valueAsNumber)} />
     <div className="weight-endpoints"><span>Cleanest</span><span>Cheapest</span></div>
     <p className="weight-value">{valueText}</p>
-    <p id={`${id}-note`} className="muted weight-note">Cost and CO2 trade off only a little on this site because the grid CO2 factor is flat. The plan changes mostly between Cleanest and about w = 0.26; from there up it is the same cheapest plan.</p>
+    <p id={`${id}-note`} className="muted weight-note">Cost and CO₂ trade off only a little on this site because grid emissions per kWh stay constant. The plan changes mostly between Cleanest and about 26% cost weight. Beyond that, it stays the cheapest plan.</p>
   </div>
 }

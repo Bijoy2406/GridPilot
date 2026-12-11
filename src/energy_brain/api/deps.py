@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from energy_brain.api.service import PlanService
+from energy_brain.api.service import PlanService, RateLimited
 from energy_brain.api.transcribe import GroqTranscriber
 from energy_brain.explainer import ExplainerAgent
 
@@ -43,3 +43,12 @@ def api_error(status: int, code: str, message: str, retry_after_s: float | None 
     detail = {"code": code, "message": message, "retry_after_s": retry_after_s}
     headers = {"Retry-After": str(max(1, round(retry_after_s)))} if retry_after_s is not None else None
     return HTTPException(status_code=status, detail=detail, headers=headers)
+
+
+def whatif_rate_error(exc: RateLimited) -> HTTPException:
+    return api_error(
+        429,
+        "rate_limited",
+        "Too many what-if computations; please wait and try again.",
+        retry_after_s=round(exc.retry_after_s, 1),
+    )

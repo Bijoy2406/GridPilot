@@ -68,8 +68,8 @@ BANNER_SIGNAL = "Note: the outage signal for this day comes from an analog day (
 
 REFUSAL_TEXT = {
     "missing_data": "I don't have that.",
-    "off_topic": "I can only answer questions about this energy plan: its schedule, forecast, tariffs and "
-    "outages, asset limits, risk check and backtest.",
+    "off_topic": "I can only answer questions about Gridpilot AI and this energy plan: how the system works, "
+    "and the plan's schedule, forecast, tariffs and outages, asset limits, risk check and backtest.",
     "change_request": "I can't change the plan. I only explain it; the plan is changed by re-running the "
     "planner (for example with the cost/carbon slider).",
 }

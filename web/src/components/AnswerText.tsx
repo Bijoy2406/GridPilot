@@ -7,11 +7,12 @@ type Source = components['schemas']['NumberSource']
 function SourceMark({ source, children }: { source: Source; children: ReactNode }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  const description = `${source.tool} -> ${source.field} (${source.kind})`
+  // The tool and field behind a number are developer detail; the reader only needs to know it was checked.
+  const hint = 'Checked against the plan'
   return <span className="source-anchor">
-    <mark tabIndex={0} role="button" title={description} aria-expanded={open}
+    <mark tabIndex={0} role="button" aria-expanded={open}
       aria-describedby={open ? id : undefined}
-      aria-label={`${source.text}: ${description}`}
+      aria-label={`${source.text}: ${hint.toLowerCase()}`}
       onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={(event) => { if (event.currentTarget !== document.activeElement) setOpen(false) }}
@@ -22,7 +23,7 @@ function SourceMark({ source, children }: { source: Source; children: ReactNode 
       }}>
       {children}
     </mark>
-    {open && <span id={id} role="tooltip" className="source-popover">{description}</span>}
+    {open && <span id={id} role="tooltip" className="source-popover">{hint}</span>}
   </span>
 }
 

@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { api } from '../api/client'
 import type { PlanResponse, SlotOverride } from '../api/client'
 import type { BacktestData } from '../backtest/data'
+import { slotTimeLabel } from '../chart/scheduleData'
 import { useWhatIf } from '../hooks/useWhatIf'
 import { slotTimes } from './timeOptions'
 import { PlanSkeleton } from './Skeleton'
@@ -26,12 +27,38 @@ function validate(rows: Row[], assets: PlanResponse['assets']): string[] {
   return errors
 }
 
-export default function OverridePanel({ date, weight, baseline, source, onSeeLimits, cooldown }: { date: string; weight: number; cooldown: RefObject<number>; baseline: PlanResponse | null; source: BacktestData; onSeeLimits: () => void }) {
+function decisionsFromRows(rows: Row[]): SlotOverride[] {
+  return rows.map(row => ({ time: row.time,
+    ...(row.battery === '' ? {} : { battery_kw: Number(row.battery) }),
+    ...(row.generator === '' ? {} : { generator_kw: Number(row.generator) }),
+  }))
+}
+
+export default function OverridePanel({ date, weight, baseline, source, onSeeLimits, onAskWhy, cooldown }: { date: string; weight: number; cooldown: RefObject<number>; baseline: PlanResponse | null; source: BacktestData; onSeeLimits: () => void; onAskWhy: (overrides: SlotOverride[]) => void }) {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [nextId, setNextId] = useState(1)
   const [errors, setErrors] = useState<string[]>([])
   const { data, error, loading, retryAfter, run, clear, retry } = useWhatIf(api.plan, cooldown)
+  const firstOutage = baseline?.signals.outage.indexOf(true) ?? -1
+  const outageStart = baseline && firstOutage >= 0 ? slotTimeLabel(baseline.plan.start, firstOutage) : null
+
+  function runOverrides(decisions: Row[]) {
+    if (!baseline || loading || retryAfter > 0) return
+    const validation = validate(decisions, baseline.assets)
+    setErrors(validation)
+    if (validation.length) return
+    void run({ date, w: weight, overrides: decisionsFromRows(decisions) })
+  }
+
+  function tryScenario(time: string) {
+    const preset = [{ id: nextId, time, battery: '', generator: '0' }]
+    setOpen(true)
+    setRows(preset)
+    setNextId(value => value + 1)
+    runOverrides(preset)
+  }
+
   function edit(id: number, field: 'time' | 'battery' | 'generator', value: string) {
     clear()
     setErrors([])
@@ -39,23 +66,20 @@ export default function OverridePanel({ date, weight, baseline, source, onSeeLim
   }
   const unsafe = !!data && (!data.safe || !data.risk_ok || data.plan.risk?.ok === false || data.override?.feasible === false)
   return <section className="panel what-if-panel" aria-label="Operator overrides">
+    {outageStart && <div>
+      <button type="button" disabled={loading || retryAfter > 0} onClick={() => tryScenario(outageStart)}>
+        Try a real scenario: generator off at {outageStart} (outage starts)
+      </button>
+      <p className="muted">Calls the real planner with this operator decision.</p>
+    </div>}
     <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary onClick={event => { event.preventDefault(); setOpen(!open) }}>Operator overrides</summary>
       <div hidden={!open}>
       <p>Simulated operator decisions on a historical replay day. Up to 8 slots; blank fields leave that asset to the optimiser.</p>
-      <p className="muted">The Explainer always explains the default optimiser plan, including while overrides are shown.</p>
       {!baseline && <p role="status">Wait for the current optimiser plan to load asset limits.</p>}
       <form noValidate onSubmit={event => {
         event.preventDefault()
-        if (!baseline) return
-        const validation = validate(rows, baseline.assets)
-        setErrors(validation)
-        if (validation.length) return
-        const overrides: SlotOverride[] = rows.map(row => ({ time: row.time,
-          ...(row.battery === '' ? {} : { battery_kw: Number(row.battery) }),
-          ...(row.generator === '' ? {} : { generator_kw: Number(row.generator) }),
-        }))
-        void run({ date, w: weight, overrides })
+        runOverrides(rows)
       }}>
         {rows.map((row, index) => <fieldset className="override-row" key={row.id}>
           <legend>Override {index + 1}</legend>
@@ -85,7 +109,7 @@ export default function OverridePanel({ date, weight, baseline, source, onSeeLim
           <p>Feasible: {data.override.feasible ? 'Yes' : 'No'}</p>
           <ImpactTable before={data.override.baseline} after={data.plan.totals} delta={data.override.delta} unsafe={unsafe} override />
         </aside> : <p className="warning" role="alert">The server did not return override impact data.</p>}
-        <PlanSummary plan={data} source={source} selectedDate={date} onSeeLimits={onSeeLimits} comparison={false} />
+        <PlanSummary plan={data} source={source} selectedDate={date} onSeeLimits={onSeeLimits} onAskWhy={() => onAskWhy(decisionsFromRows(rows))} comparison={false} />
       </section>}
       </div>
     </details>

@@ -70,6 +70,7 @@ Every plan tool takes `date` (YYYY-MM-DD, 2022-01-01 to tomorrow, the same range
 | `get_risk_log` | Risk agent result: re-plans, reserve, stress scenario |
 | `get_forecast_note` | Whether a forecast or signal fallback is in use, and why |
 | `get_backtest_totals` | 2024 backtest vs the two baselines, and this date's row |
+| `get_system_overview` | what Gridpilot AI is and how it works (general text, not plan data) |
 
 Bad arguments come back as an MCP tool error (`isError: true`) with a short message, e.g.
 `find_slots: condition must be one of [...]`. Unexpected failures are logged to stderr and reported as

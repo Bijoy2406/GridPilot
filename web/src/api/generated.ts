@@ -145,7 +145,7 @@ export interface paths {
          * Ask the Explainer about a plan
          * @description Answers with numbers traced to tool outputs only (`verified`, `provenance`), or a refusal. LLM problems
          *     (no key, rate limit, network...) come back as 200 with `error` set and a clear `answer`. A stored verified
-         *     demo answer may be served instead (`cached: true`, see docs/api.md).
+         *     demo answer may be served for a normal plan (`cached: true`, see docs/api.md).
          */
         post: operations["explain_explain_post"];
         delete?: never;
@@ -656,7 +656,7 @@ export interface components {
         };
         /**
          * ExplainRequest
-         * @description A question about the plan for (date, w).
+         * @description A question about the plan for (date, w), optionally with operator overrides.
          * @example {
          *       "date": "2024-07-02",
          *       "question": "Why did you run the generator at 7 PM?",
@@ -675,6 +675,11 @@ export interface components {
              * @description weight in [0, 1]: 1 = cheapest, 0 = cleanest; rounded to 0.01
              */
             w: number;
+            /**
+             * Overrides
+             * @description optional unique slot overrides (at most 96)
+             */
+            overrides?: components["schemas"]["SlotOverride"][] | null;
             /**
              * Question
              * @description operator question in English, 1-500 characters
@@ -745,6 +750,12 @@ export interface components {
              * @description the live call's error when a stored answer was served instead
              */
             live_error?: string | null;
+            /**
+             * Overrides Applied
+             * @description number of operator overrides used in the answer
+             * @default 0
+             */
+            overrides_applied?: number;
         };
         /** FallbackInfo */
         FallbackInfo: {
@@ -1683,16 +1694,16 @@ export interface operations {
                     "application/json": components["schemas"]["ExplainResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description invalid operator override or request validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorBody"] | components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description too many questions (per client or in total) */
+            /** @description too many questions or uncached override computations */
             429: {
                 headers: {
                     [name: string]: unknown;

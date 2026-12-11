@@ -66,7 +66,7 @@ it('opens from the hash, renders signed comparisons, every caveat, forecast and 
   const heading = await screen.findByRole('heading', { name: baselineNames.baseline_solar_first })
   const card = heading.closest('article')!
   expect(card).toHaveTextContent('20.0 % lower cost (40 BDT less)')
-  expect(card).toHaveTextContent('0.3 % higher CO2 (8 kg more)')
+  expect(card).toHaveTextContent('0.3 % higher CO₂ (8 kg more)')
   expect(card).toHaveTextContent('56.0 fewer generator hours')
   expect(card).toHaveTextContent('12 more diesel litres')
   expect(card).toHaveTextContent('Costlier than the baseline on 3 of 366 days')
@@ -82,6 +82,29 @@ it('opens from the hash, renders signed comparisons, every caveat, forecast and 
   expect(screen.getByText('How this was measured').closest('details')).toHaveAttribute('open')
   expect(screen.getByText(/All plans optimal/)).toHaveTextContent('safe / Risk ok')
   expect(screen.getByRole('region', { name: 'Forecast quality' })).toHaveTextContent('12.1 kW')
+})
+
+it('shows a good chip for cost saved and a bad chip for increased CO₂', async () => {
+  mockApi()
+  render(<App />)
+  await openBacktest()
+  const card = screen.getByRole('article', { name: `Gridpilot AI vs ${baselineNames.baseline_solar_first}` })
+  const cost = within(card).getByText('20.0 % lower cost (40 BDT less)').closest('.comparison-result')
+  const co2 = within(card).getByText('0.3 % higher CO₂ (8 kg more)').closest('.comparison-result')
+  expect(cost).toHaveClass('kpi-delta--good')
+  expect(cost?.firstElementChild).toHaveClass('kpi-badge')
+  expect(co2).toHaveClass('kpi-delta--bad')
+  expect(co2?.firstElementChild).toHaveClass('kpi-badge')
+})
+
+it('names the Backtest weights in order and defaults to the headline setting', async () => {
+  mockApi()
+  render(<App />)
+  await openBacktest()
+  const selector = screen.getByRole('group', { name: 'Backtest weight' })
+  const buttons = within(selector).getAllByRole('button')
+  expect(buttons.map(button => button.textContent)).toEqual(['Balanced (headline)', 'Cheapest', 'Cleanest'])
+  expect(within(selector).getByRole('button', { pressed: true })).toHaveAccessibleName('Balanced (headline)')
 })
 
 it('puts the only caution banner before results and all twelve full caveats after measurement', async () => {
@@ -129,7 +152,7 @@ it('rounds summary and forecast values and uses neutral wording for tiny percent
   await openBacktest()
   const card = screen.getByRole('article', { name: `Gridpilot AI vs ${baselineNames.baseline_solar_first}` })
   expect(card).toHaveTextContent('4.7 % lower cost (2,075,148 BDT less)')
-  expect(card).toHaveTextContent('0.3 % higher CO2 (8,388 kg more)')
+  expect(card).toHaveTextContent('0.3 % higher CO₂ (8,388 kg more)')
   expect(card).toHaveTextContent('54.3 fewer generator hours')
   expect(card).toHaveTextContent('20,761 fewer diesel litres')
   expect(card).toHaveTextContent(`Median per-day cost saving vs ${baselineNames.baseline_solar_first}: about the same cost`)
@@ -193,9 +216,9 @@ it('updates summary numbers and requests daily values at each selected weight', 
   const fetchMock = mockApi()
   render(<App />)
   await openBacktest()
-  for (const [label, weight, result] of [['Cheapest w = 1', 1, '30.0 % lower cost (60 BDT less)'],
-    ['Cleanest w = 0', 0, '10.0 % higher cost (20 BDT more)'],
-    ['Balanced w = 0.5 (headline)', 0.5, '20.0 % lower cost (40 BDT less)']] as const) {
+  for (const [label, weight, result] of [['Cheapest', 1, '30.0 % lower cost (60 BDT less)'],
+    ['Cleanest', 0, '10.0 % higher cost (20 BDT more)'],
+    ['Balanced (headline)', 0.5, '20.0 % lower cost (40 BDT less)']] as const) {
     await userEvent.click(screen.getByRole('button', { name: label }))
     expect(screen.getByText(result)).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`http://localhost:8000/backtest/days?weight=${weight}`, expect.anything()))
@@ -220,9 +243,13 @@ it('shows same-day adjusted values and savings at the solved weight', async () =
   const card = await screen.findByRole('region', { name: 'Baseline vs Gridpilot AI, same day' })
   expect(await within(card).findByRole('table')).toHaveTextContent('80')
   expect(within(card).getAllByRole('row')).toHaveLength(4)
+  expect(within(card).getByRole('columnheader', { name: 'Settled cost (BDT)' })).toBeInTheDocument()
+  expect(within(card).getByRole('columnheader', { name: 'Settled CO₂ (kg)' })).toBeInTheDocument()
   expect(card).toHaveTextContent('Gridpilot AI saves 20 BDT (20.0 % lower cost)')
   expect(card).toHaveTextContent('synthetic data, 2024 replay')
+  expect(card).toHaveTextContent('solved at 50% cost weight')
   expect(card).toHaveTextContent('Adjusted figures price any battery end-of-day shortfall')
+  expect(screen.getByText("Tiles show the planner's totals for this plan. Changes compare settled backtest results for this day.")).toBeVisible()
   expect(within(card).getByRole('button', { name: 'See limits of these numbers' })).toBeInTheDocument()
   for (const caveat of caveats) expect(within(card).queryByText(caveat)).not.toBeInTheDocument()
 })
@@ -232,16 +259,21 @@ it('explains a non-backtest date and an unsupported solved weight', async () => 
   render(<App />)
   await screen.findByText('152,703')
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.3' } })
-  expect(await screen.findByText(/Move the slider to 0, 0.5 or 1/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Set the balance to Cleanest, Balanced \(50% cost\) or Cheapest to compare this day\./))
+    .toHaveTextContent('The backtest covers 2024 days at 0%, 50% and 100% cost weight.')
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.5' } })
+  const card = screen.getByRole('region', { name: 'Baseline vs Gridpilot AI, same day' })
+  expect(await within(card).findByRole('table')).toBeVisible()
+  expect(within(card).queryByText(/^Set the balance/)).not.toBeInTheDocument()
   await userEvent.selectOptions(screen.getByRole('combobox'), '2025-07-02')
-  expect(await screen.findByText(/Date outside the backtest/)).toBeInTheDocument()
+  expect(await screen.findByText(/Date outside the backtest/))
+    .toHaveTextContent('The backtest covers 2024 days at 0%, 50% and 100% cost weight.')
 })
 
 it('uses solved weight rather than requested slider weight', async () => {
   const fetchMock = mockApi(undefined, planFixture({ weight: 0.31 }))
   render(<App />)
-  expect(await screen.findByText(/Move the slider to 0, 0.5 or 1/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Set the balance to Cleanest, Balanced \(50% cost\) or Cheapest to compare this day\./)).toBeInTheDocument()
   expect(fetchMock.mock.calls.some(([url]) => url.includes('/backtest/days'))).toBe(false)
 })
 
@@ -279,15 +311,15 @@ it('shows daily loading independently and ignores a late response for the previo
     ? new Promise<Response>((resolve) => { resolveCheapest = resolve }) : json(backtestDaysFixture(weight)))
   render(<App />)
   await openBacktest()
-  await userEvent.click(screen.getByRole('button', { name: 'Cheapest w = 1' }))
-  expect(screen.getByRole('status')).toHaveTextContent('Loading daily backtest values for w = 1')
+  await userEvent.click(screen.getByRole('button', { name: 'Cheapest' }))
+  expect(screen.getByRole('status')).toHaveTextContent('Loading daily backtest values at 100% cost weight…')
   expect(screen.getByText('30.0 % lower cost (60 BDT less)')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Cleanest w = 0' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Cleanest' }))
   const region = screen.getByRole('region', { name: 'Daily cost comparison' })
   await within(region).findByRole('application')
   await act(async () => resolveCheapest(json(backtestDaysFixture(1))))
-  expect(region).toHaveTextContent('w = 0.')
-  expect(region).not.toHaveTextContent('w = 1.')
+  expect(region).toHaveTextContent('Adjusted costs · BDT · 0% cost weight.')
+  expect(region).not.toHaveTextContent('100% cost weight.')
 })
 
 it('renders excluded dates and nonzero health counts from the selected summary', async () => {

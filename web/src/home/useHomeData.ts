@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type { PlanResponse } from '../api/client'
 import { createBacktestData } from '../backtest/data'
 import type { Report } from '../backtest/data'
+import { kpiDeltas } from '../components/kpiDeltas'
 import { homeFacts } from './homeFacts'
 import { HOME_WEIGHT } from './homeWeight'
 import type { HomeFacts } from './homeFacts'
@@ -16,7 +17,9 @@ export interface HomeData {
   error: string | null
 }
 
-type Loaded = { plan: PlanResponse; dayLabel: string; backtest: Report | null }
+const dateLabel = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
+
+type Loaded = { plan: PlanResponse; dayLabel: string; backtest: Report | null; dayDeltas: HomeFacts['dayDeltas'] }
 type State = { loaded: Loaded | null; error: string | null }
 
 export function useHomeData(): HomeData {
@@ -33,19 +36,23 @@ export function useHomeData(): HomeData {
       if (!daysResult.ok) { if (daysResult.error.kind !== 'aborted') fail(daysResult.error.message); return }
       const day = daysResult.data.days.find((d) => d.demo) ?? daysResult.data.days[0]
       if (!day) { fail('No planning days are available.'); return }
-      // The backtest report is optional proof: its failure leaves the plan facts intact.
-      const [planResult, backtestResult] = await Promise.all([
+      // Both replay results are optional proof; the plan can still supply its own totals.
+      const [planResult, backtestResult, dailyResult] = await Promise.all([
         api.plan({ date: day.date, w: HOME_WEIGHT }, controller.signal),
         backtestData.report(),
+        backtestData.days(HOME_WEIGHT),
       ])
       if (!active) return
       if (!planResult.ok) { if (planResult.error.kind !== 'aborted') fail(planResult.error.message); return }
-      setState({ loaded: { plan: planResult.data, dayLabel: day.label, backtest: backtestResult.ok ? backtestResult.data : null }, error: null })
+      const daily = dailyResult.ok ? dailyResult.data : null
+      const dayDeltas = daily ? kpiDeltas(daily.days.find((row) => row.date === day.date), daily.baseline_names) : {}
+      const dayLabel = `${day.demo ? 'Demo day' : 'Planning day'}, ${dateLabel.format(new Date(day.date))}`
+      setState({ loaded: { plan: planResult.data, dayLabel, backtest: backtestResult.ok ? backtestResult.data : null, dayDeltas }, error: null })
     })()
     return () => { active = false; controller.abort() }
   }, [backtestData])
 
   const { loaded, error } = state
-  const facts = useMemo(() => (loaded ? homeFacts(loaded.plan, loaded.backtest, loaded.dayLabel) : null), [loaded])
+  const facts = useMemo(() => (loaded ? homeFacts(loaded.plan, loaded.backtest, loaded.dayLabel, loaded.dayDeltas) : null), [loaded])
   return { status: error ? 'error' : loaded ? 'ready' : 'loading', plan: loaded?.plan ?? null, facts, error }
 }

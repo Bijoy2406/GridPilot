@@ -460,6 +460,7 @@ def test_explain_grounded_answer(shared, dirs):
     body = ExplainResponse.model_validate(r.json())
     assert ExplainResponse.model_validate_json(body.model_dump_json()) == body
     assert body.verified and body.error is None and body.cached is False
+    assert body.overrides_applied == 0
     assert body.weight == 0.5 and body.tool_calls[0].name == "get_plan_summary"
     assert body.provenance and body.banners  # fallback banners from the plan come first
     assert body.answer.startswith(body.banners[0])
@@ -1029,18 +1030,68 @@ def test_whatif_cache_is_bounded_and_default_plans_stay_clean(dirs, monkeypatch)
     assert service.get_plan(day, 0.5)[0] is baseline
 
 
-def test_explainer_rejects_override_request(shared):
-    _, c = shared
-    r = c.post(
-        "/explain",
-        json={
-            "date": DEMO_DAY,
-            "w": 0.5,
-            "question": QUESTION,
-            "overrides": [{"time": "19:00", "battery_kw": 0}],
-        },
-    )
+@pytest.mark.parametrize(
+    "overrides, needle",
+    [
+        ([{"time": "19:01", "generator_kw": 0}], "15-minute"),
+        ([{"time": "19:00", "generator_kw": 0}] * 2, "duplicate"),
+        ([{"time": "19:00", "generator_kw": 0}] * 97, "96"),
+        ([{"time": "19:00", "generator_kw": 9999}], "generator_kw"),
+    ],
+)
+def test_explainer_rejects_invalid_overrides(dirs, overrides, needle):
+    with client_for(PlanService(settings_for(dirs))) as c:
+        r = c.post(
+            "/explain",
+            json={"date": DEMO_DAY, "w": 0.5, "question": QUESTION, "overrides": overrides},
+        )
     assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "invalid_overrides"
+    assert needle in r.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("explain_first", [False, True])
+def test_explainer_uses_shared_override_plan_and_skips_stored_answers(dirs, monkeypatch, explain_first):
+    service = PlanService(settings_for(dirs, explain_cache="prefer"))
+    service.override_limiter = RateLimiter(1, 30)
+    normal_context = service.get_plan(date.fromisoformat(DEMO_DAY), 0.5)[0].context
+    contexts = []
+
+    class RecordingExplainer(ExplainerAgent):
+        def ask(self, question, context):
+            contexts.append(context)
+            return super().ask(question, context)
+
+    def unexpected_stored_lookup():
+        pytest.fail("Override questions must not read stored answers")
+
+    monkeypatch.setattr(service, "stored_answers", unexpected_stored_lookup)
+    request = {"date": DEMO_DAY, "w": 0.5, "overrides": [{"time": "18:00", "generator_kw": 0}]}
+    question = {**request, "question": QUESTION}
+    agent = RecordingExplainer(AlwaysRefuse())
+    with client_for(service, agent) as c:
+        if explain_first:
+            explanation = c.post("/explain", json=question)
+            plan = c.post("/plan", json=request)
+        else:
+            plan = c.post("/plan", json=request)
+            explanation = c.post("/explain", json=question)
+        assert explanation.status_code == 200, explanation.text
+        assert plan.status_code == 200, plan.text
+        assert explanation.json()["overrides_applied"] == 1
+        assert explanation.json()["cached"] is False
+        assert plan.json()["cached"] is explain_first
+        assert contexts[0] is not normal_context
+        assert contexts[0].plan.model_dump(mode="json") == plan.json()["plan"]
+        assert contexts[0].plan.status == "infeasible"
+        assert plan.json()["safe"] is False and plan.json()["override"]["feasible"] is False
+
+        uncached = {**question, "overrides": [{"time": "18:15", "generator_kw": 0}]}
+        limited = c.post("/explain", json=uncached)
+        assert limited.status_code == 429
+        assert limited.json()["detail"]["code"] == "rate_limited"
+        assert int(limited.headers["Retry-After"]) >= 1
+        assert len(contexts) == 1
 
 
 def test_default_plan_null_and_empty_overrides_are_identical(shared):

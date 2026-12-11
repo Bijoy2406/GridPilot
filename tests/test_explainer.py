@@ -38,6 +38,7 @@ ALL_CALLS = [
     ("get_risk_log", {}),
     ("get_forecast_note", {}),
     ("get_backtest_totals", {}),
+    ("get_system_overview", {}),
 ]
 
 
@@ -141,6 +142,32 @@ def test_tools_do_not_modify_inputs(ctx, tools):
             result["rows"][0]["time"] = "mutated"  # results are fresh objects
     assert [m.model_dump_json() for m in (ctx.plan, ctx.forecast, ctx.signals, ctx.assets)] == before
     assert ctx.backtest == backtest
+
+
+OVERVIEW_TOPICS = [
+    "what_it_is",
+    "problem",
+    "how_it_works",
+    "why_efficient",
+    "trust_and_safety",
+    "who_for",
+    "dashboard",
+]
+
+
+def test_system_overview_describes_the_product(tools):
+    out = tools.call("get_system_overview", {})
+    assert [s["topic"] for s in out["sections"]] == OVERVIEW_TOPICS
+    assert out["note"].startswith("General description")
+    text = json.dumps(out).lower()
+    for word in ("optimiser", "forecast", "risk", "explainer", "slider", "generator", "battery", "outage"):
+        assert word in text
+
+
+def test_system_overview_is_honest_about_what_the_ai_does(tools):
+    sections = {s["topic"]: s["text"] for s in tools.call("get_system_overview", {})["sections"]}
+    trust = sections["trust_and_safety"]
+    assert "only explains" in trust and "simulated" in trust and "NOT SAFE TO EXECUTE" in trust
 
 
 def test_get_slot_values_times_and_binding(ctx, tools):
@@ -384,7 +411,10 @@ def test_every_tool_number_has_a_unit_or_is_a_known_count(tools):
     for name, args in ALL_CALLS:
         for f in collect_facts([(name, tools.call(name, args))]):
             if f.kind == "number" and f.unit is None and f.field.split(".")[-1] not in unitless_ok:
-                assert f.field in ("weight_meaning",) or "notes" in f.field or "detail" in f.field, (name, f)
+                # The overview's descriptive text is prose, not data ("3D" is not a quantity).
+                prose = name == "get_system_overview" and f.field.endswith("].text")
+                known = f.field in ("weight_meaning",) or "notes" in f.field or "detail" in f.field
+                assert known or prose, (name, f)
 
 
 # --------------------------------------------------------------------------- agent (FakeLLMClient)
@@ -544,7 +574,8 @@ def test_change_request_and_off_topic_are_refused(ctx):
     assert ans.refusal_reason == "change_request" and ans.answer.startswith("I can't change the plan")
     assert ctx.plan.model_dump_json() == before
     ans, _ = ask(ctx, [tool("refuse", {"reason": "off_topic"})], question="Who won the cricket match?")
-    assert ans.refusal_reason == "off_topic" and "only answer questions about this energy plan" in ans.answer
+    assert ans.refusal_reason == "off_topic"
+    assert "only answer questions about Gridpilot AI and this energy plan" in ans.answer
 
 
 @pytest.mark.parametrize(
@@ -635,6 +666,22 @@ def test_unsupported_language_and_empty_question(ctx):
     assert ans.refusal_reason == "language" and ans.language == "bn"
     ans = ExplainerAgent(FakeLLMClient([])).ask("  ", ctx)
     assert ans.refusal_reason == "missing_data"
+
+
+def test_system_questions_are_answered_from_the_overview(ctx):
+    answer = (
+        "Gridpilot AI plans a site's solar, battery, grid and generator for the next day. "
+        "A deterministic optimiser makes every decision and the AI only explains it."
+    )
+    ans, client = ask(
+        ctx,
+        [tool("get_system_overview"), say(answer)],
+        question="Explain the whole Gridpilot system. How does it make energy efficient?",
+    )
+    assert ans.verified and ans.refusal_reason is None and ans.error is None and ans.answer == answer
+    assert [c.name for c in ans.tool_calls] == ["get_system_overview"]
+    # The prompt tells the model this tool exists and that such questions are in scope.
+    assert "get_system_overview" in client.requests[0][0]["content"]
 
 
 def test_prompts_are_files_with_version_header():

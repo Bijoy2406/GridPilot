@@ -114,7 +114,7 @@ it('corrects late content growth, finishes after 300 ms of stable size, and igno
   expect(scroll().mock.invocationCallOrder[1]).toBeLessThan(focus.mock.invocationCallOrder[0])
   expect(observer().disconnect).toHaveBeenCalled()
   act(() => observer().resize(640, 8000))
-  fireEvent.click(screen.getByRole('button', { name: 'Cheapest w = 1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cheapest' }))
   await tick(2500)
   expect(scroll()).toHaveBeenCalledTimes(2)
   expect(focus).toHaveBeenCalledTimes(1)

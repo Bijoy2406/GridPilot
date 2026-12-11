@@ -43,6 +43,7 @@ TOOL_ARGS: dict[str, dict] = {
     "get_risk_log": {},
     "get_forecast_note": {},
     "get_backtest_totals": {},
+    "get_system_overview": {},
 }
 
 

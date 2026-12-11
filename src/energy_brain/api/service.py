@@ -5,7 +5,8 @@ Signal and Asset outputs it was solved on), so POST /plan and POST /explain desc
 are cached in an LRU keyed by ``(date, w rounded to 0.01)`` (``ApiSettings.cache_size`` entries).
 
 **What-ifs.** Operator overrides and simulated cloud events use a separate bounded LRU and single-flight
-registry. Only their normal baseline comes from the default cache. The Explainer never reads what-ifs.
+registry. Only their normal baseline comes from the default cache. The Explainer can read operator
+override plans when explicitly requested with the same decisions.
 
 **Thread safety.** Endpoints are sync, so FastAPI runs them in its thread pool and the event loop never
 blocks. The agents cache data frames and models lazily and HiGHS is not re-entrant, so one lock
@@ -71,7 +72,7 @@ from energy_brain.explainer import ExplainerAgent, ExplainerAnswer, GroqClient, 
 from energy_brain.explainer.agent import banners
 from energy_brain.planner import is_safe
 from energy_brain.planner.fixes import SlotFix, SlotFixes
-from energy_brain.schemas import Forecast
+from energy_brain.schemas import Forecast, Totals
 from energy_brain.timeaxis import n_slots, site_tz, slot_minutes
 
 logger = logging.getLogger(__name__)
@@ -379,7 +380,8 @@ class PlanService:
         """Separate bounded LRU and single-flight; never wait or solve with the cache lock held.
 
         Identical requests share a result. Only a new computation consumes rate-limit capacity.
-        These entries can never be read by the Explainer or replace a default plan.
+        An explain request can read an override entry only by explicitly carrying the same overrides.
+        These entries never replace a default plan.
         """
         with self._cache_lock:
             entry = self._whatif_cache.get(key)
@@ -451,14 +453,14 @@ class PlanService:
             }
         )
 
-    def override_response(
+    def _override_plan(
         self, day: date, w: float, overrides: list[SlotOverride], client: str | None = None
-    ) -> PlanResponse:
-        """Re-solve with operator decisions. Only the baseline uses the normal plan cache."""
+    ) -> tuple[tuple[CachedPlan, Totals], bool]:
+        """Return the override plan and its baseline totals, computing them on a what-if cache miss."""
         decisions = tuple(sorted((time_slot(o.time), o.battery_kw, o.generator_kw) for o in overrides))
         key = ("override", day, weight_key(w), decisions)
 
-        def compute() -> tuple[CachedPlan, Any]:
+        def compute() -> tuple[CachedPlan, Totals]:
             before, _ = self.get_plan(day, w)
             fixes = []
             b = before.context.assets.battery
@@ -488,7 +490,13 @@ class PlanService:
             after = self._replan(before, before.context.forecast, fixed)
             return after, before.context.plan.totals
 
-        (after, baseline), cached = self._whatif(key, compute, self.override_limiter, client)
+        return self._whatif(key, compute, self.override_limiter, client)
+
+    def override_response(
+        self, day: date, w: float, overrides: list[SlotOverride], client: str | None = None
+    ) -> PlanResponse:
+        """Re-solve with operator decisions. Only the baseline uses the normal plan cache."""
+        (after, baseline), cached = self._override_plan(day, w, overrides, client)
         response = self._whatif_warnings(self._response(day, w, after, cached))
         return response.model_copy(
             update={
@@ -786,15 +794,25 @@ class PlanService:
 
     # ------------------------------------------------------------------ explain
 
-    def explain(self, req: ExplainRequest, agent: ExplainerAgent) -> ExplainResponse:
+    def explain(
+        self, req: ExplainRequest, agent: ExplainerAgent, client: str | None = None
+    ) -> ExplainResponse:
         """Answer ``req.question`` about the plan for ``(req.date, req.w)``; see ``demo_answers``."""
-        entry, _ = self.get_plan(req.date, req.w)
+        if req.overrides:
+            (entry, _), _ = self._override_plan(req.date, req.w, req.overrides, client)
+        else:
+            entry, _ = self.get_plan(req.date, req.w)
         ctx = entry.context
         mode = self.settings.explain_cache
         stored = None
-        if mode != "off":
+        if not req.overrides and mode != "off":
             stored = find_stored(self.stored_answers(), req.date, entry.weight, req.question)
-        meta = {"date": req.date, "weight": entry.weight, "weight_requested": req.w}
+        meta = {
+            "date": req.date,
+            "weight": entry.weight,
+            "weight_requested": req.w,
+            "overrides_applied": len(req.overrides or []),
+        }
 
         if stored is not None and mode == "prefer":
             served = serve_stored(stored, ctx)

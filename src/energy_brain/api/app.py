@@ -76,9 +76,15 @@ def create_app(service: PlanService | None = None, settings: ApiSettings | None 
     async def _invalid_whatif(request: Request, exc: RequestValidationError):
         cloud = request.url.path == "/simulate/cloud"
         override = (
-            request.url.path == "/plan"
-            and isinstance(exc.body, dict)
+            isinstance(exc.body, dict)
             and exc.body.get("overrides") is not None
+            and (
+                request.url.path == "/plan"
+                or (
+                    request.url.path == "/explain"
+                    and any(e["loc"][:2] == ("body", "overrides") for e in exc.errors())
+                )
+            )
         )
         if cloud or override:
             message = "; ".join(f"{'.'.join(str(k) for k in e['loc'][1:])}: {e['msg']}" for e in exc.errors())

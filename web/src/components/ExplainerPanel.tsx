@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api/client'
-import type { ApiResult } from '../api/client'
+import type { ApiResult, SlotOverride } from '../api/client'
 import type { components } from '../api/generated'
 import AnswerText from './AnswerText'
 import { Listen, Microphone } from './BrowserSpeech'
@@ -9,6 +9,7 @@ import { Listen, Microphone } from './BrowserSpeech'
 type Answer = components['schemas']['ExplainResponse']
 type Question = components['schemas']['ExplainRequest']
 type Message = { id: number; request: Question; result?: ApiResult<Answer>; cancelled?: boolean }
+export type AskRequest = { count: number; question?: string; overrides?: SlotOverride[] }
 
 const suggestions = [
   'Why did you run the generator at 7 PM?',
@@ -35,10 +36,14 @@ function BotAvatar() {
   </span>
 }
 
+function overrideLabel(count: number) {
+  return count > 0 ? ` · with ${count} operator override${count === 1 ? '' : 's'}` : ''
+}
+
 function AnswerMessage({ answer, date, weight, onSpeechUse }: { answer: Answer; date: string; weight: number; onSpeechUse: (source: 'server' | 'browser') => void }) {
   return <div>
     {!!answer.banners?.length && <div className="warning" role="alert"><ul>{answer.banners.map((banner, index) => <li key={index}>{banner}</li>)}</ul></div>}
-    <p className="muted answer-context">Day {answer.date}, w = {answer.weight.toFixed(2)}</p>
+    <p className="muted answer-context">Day {answer.date}, w = {answer.weight.toFixed(2)}{overrideLabel(answer.overrides_applied ?? 0)}</p>
     {(answer.date !== date || answer.weight !== weight) && <p className="muted">This answer is about a different day or weight than the one shown.</p>}
     <div className="answer-badges">
       {!answer.verified && answer.refusal_reason === 'unverified' && <span className="status-badge">Unverified</span>}
@@ -58,7 +63,7 @@ function AnswerMessage({ answer, date, weight, onSpeechUse }: { answer: Answer; 
   </div>
 }
 
-export default function ExplainerPanel({ date, weight, demoAsk = false, askRequest = 0 }: { date: string; weight: number; demoAsk?: boolean; askRequest?: number }) {
+export default function ExplainerPanel({ date, weight, requestedWeight = weight, demoAsk = false, askRequest }: { date: string; weight: number; requestedWeight?: number; demoAsk?: boolean; askRequest?: AskRequest }) {
   const id = useId()
   const [micMessage, setMicMessage] = useState('')
   const [open, setOpen] = useState(false)
@@ -66,6 +71,7 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
   const [intro, setIntro] = useState(true)
   const [unread, setUnread] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(true)
+  const [overrides, setOverrides] = useState<SlotOverride[]>()
   const openRef = useRef(false)
   const launcher = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLElement>(null)
@@ -80,6 +86,7 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
   function close() {
     openRef.current = false
     setOpen(false)
+    setOverrides(undefined)
     window.speechSynthesis?.cancel()
     // The launcher is hidden while the chat is open, so it is focused after the re-render (see the effect below).
     returnToLauncher.current = true
@@ -107,15 +114,17 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
   const disabled = pending !== null || coolingDown || !date
 
   const demoWasOpen = useRef(false)
-  // A deep link (#ask) is a one-shot request: it opens the chat with the first suggestion, then the user is in control.
+  useEffect(() => { setOverrides(undefined) }, [date, requestedWeight])
+  // Deep links and plan warnings open the composer with a draft question.
   useEffect(() => {
-    if (askRequest === 0) return
+    if (!askRequest?.count) return
     openRef.current = true
     setOpen(true)
     setEverOpened(true)
     setIntro(false)
     setUnread(false)
-    setQuestion(suggestions[0])
+    setOverrides(askRequest.overrides)
+    setQuestion(askRequest.question ?? suggestions[0])
   }, [askRequest])
   useEffect(() => {
     if (demoAsk) {
@@ -124,10 +133,12 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
       setEverOpened(true)
       setIntro(false)
       setUnread(false)
+      setOverrides(undefined)
       setQuestion(suggestions[0])
     } else if (demoWasOpen.current) {
       openRef.current = false
       setOpen(false)
+      setOverrides(undefined)
     }
     demoWasOpen.current = demoAsk
   }, [demoAsk])
@@ -147,7 +158,7 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
     }
     document.addEventListener('keydown', escape)
     return () => document.removeEventListener('keydown', escape)
-  }, [open])
+  }, [open, askRequest])
   useEffect(() => {
     if (!open) return
     const phone = window.matchMedia('(max-width: 639px)')
@@ -205,13 +216,17 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
     setMessages((previous) => previous.map((message) => message.id === messageId ? { ...message, result } : message))
   }
 
+  function ask(text: string) {
+    void send({ date, w: weight, question: text, overrides })
+  }
+
   return createPortal(<>
     <div className="chat-launcher-wrap">
-      {!open && <span className={`chat-launcher-label${intro ? ' is-intro' : ''}`}>Ask about your plan</span>}
       <button type="button" ref={launcher} className={`chat-launcher${everOpened ? '' : ' is-unopened'}${open ? ' is-open' : ''}`}
         aria-label={open ? 'Close plan explainer' : 'Open plan explainer'} aria-expanded={open} aria-controls={`${id}-dialog`} onClick={toggle}>
         <span className="chat-launcher-bot"><BotAvatar /></span>
         <svg className="chat-launcher-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+        {!open && <span className={`chat-launcher-label${intro ? ' is-intro' : ''}`}>Ask about your plan</span>}
         {unread && <span className="chat-unread"><span className="chat-sr-only">Unread answer</span></span>}
       </button>
     </div>
@@ -228,7 +243,7 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
           </button>
         </div>
-        <div className="chat-context-row"><span className="chat-context"><span aria-hidden="true" />Day {date || 'not selected'} · w = {weight.toFixed(2)}</span></div>
+        <div className="chat-context-row"><span className="chat-context"><span aria-hidden="true" />Day {date || 'not selected'} · w = {weight.toFixed(2)}{overrideLabel(overrides?.length ?? 0)}</span></div>
       </header>
       <div className="chat-scroll" ref={history} role="region" aria-label="Explainer conversation" tabIndex={0}>
         <div className="chat-messages" aria-live="polite" aria-relevant="additions text">
@@ -246,7 +261,7 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
               return <div className="chat-assistant"><BotAvatar /><div className={error ? 'warning unsafe explainer-error' : 'explainer-answer'} role={error ? 'alert' : undefined}>
                 {result.ok ? <AnswerMessage answer={result.data} date={date} weight={weight} onSpeechUse={setSpeechNote} /> : <p>{result.error.kind !== 'aborted' && (result.error.kind === 'network'
                   ? 'The explainer is unreachable. Check the connection and try again.' : result.error.message)}</p>}
-                {error && (result.ok || (!result.ok && result.error.kind !== 'validation')) && <button type="button" disabled={disabled}
+                {error && message.request.overrides === overrides && (result.ok || (!result.ok && result.error.kind !== 'validation')) && <button type="button" disabled={disabled}
                   onClick={() => { void send(message.request) }}>Retry</button>}
               </div></div>
             })()}
@@ -261,9 +276,9 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
         aria-controls={`${id}-suggestions`} onClick={() => setShowSuggestions((value) => !value)}>Suggestions</button>}
       <div id={`${id}-suggestions`} className="suggested-questions" aria-label="Suggested questions" hidden={!showSuggestions}>
         {suggestions.map((suggestion) => <button key={suggestion} type="button" disabled={coolingDown || !date}
-          onClick={() => { void send({ date, w: weight, question: suggestion }) }}>{suggestion}</button>)}
+          onClick={() => ask(suggestion)}>{suggestion}</button>)}
       </div>
-      <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); if (!disabled) void send({ date, w: weight, question }) }}>
+      <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); if (!disabled) ask(question) }}>
         {coolingDown && <p className="warning" role="status">Try again in {retryAfter} seconds.</p>}
         <label htmlFor={`${id}-question`}>Ask about the plan</label>
         <div className="chat-input-row">
@@ -272,7 +287,7 @@ export default function ExplainerPanel({ date, weight, demoAsk = false, askReque
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
-                if (!disabled) void send({ date, w: weight, question })
+                if (!disabled) ask(question)
               }
             }} />
           <Microphone disabled={disabled || !open}

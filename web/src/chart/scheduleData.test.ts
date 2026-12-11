@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { planFixture } from '../test/fixtures'
-import { buildScheduleRows, peakSlots, outageBlocks, formatBdt, formatKg, formatHours, formatKwh, formatKw } from './scheduleData'
+import { scheduleDay } from '../test/scheduleRows'
+import { buildScheduleRows, peakSlots, outageBlocks, timeTicks, formatBdt, formatKg, formatHours, formatKwh, formatKw } from './scheduleData'
 
 function shortPlan() {
   const response = planFixture()
@@ -83,4 +84,15 @@ it('formats reported values in en-US without changing their units', () => {
   expect(formatHours(2)).toBe('2.0')
   expect(formatKwh(1234.6)).toBe('1,235')
   expect(formatKw(1234.56)).toBe('1,234.6')
+})
+
+describe('timeTicks', () => {
+  const rows = scheduleDay()
+  it('puts a label on the hour, every `everyHours` hours, as slot positions', () => {
+    expect(timeTicks(rows, 3)).toEqual([0, 12, 24, 36, 48, 60, 72, 84])
+    expect(timeTicks(rows, 6)).toEqual([0, 24, 48, 72])
+  })
+  it('has no ticks without rows', () => {
+    expect(timeTicks([], 3)).toEqual([])
+  })
 })
