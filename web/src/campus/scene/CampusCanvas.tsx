@@ -191,7 +191,9 @@ export default function CampusCanvas({
   const times = useMemo(() => sunTimes(date ?? new Date().toISOString().slice(0, 10)), [date])
   const slotWeather = classicSky ? null : weatherAt(weather, minutes)
   const look = skyLook(minutes, times, slotWeather)
-  const sky = skyAt(palette, state ? state.daylight : null, slotWeather?.cloud ?? 0, slotWeather?.rain ?? false)
+  const live = skyAt(palette, state ? state.daylight : null, slotWeather?.cloud ?? 0, slotWeather?.rain ?? false)
+  // The home hero keeps one constant daylight look (flat page-coloured background, no dusk tint); only the window glow follows the story.
+  const sky = classicSky ? { ...skyAt(palette, null), night: live.night } : live
   const light = classicSky ? undefined : lightPosition(state ? minutes : 12 * 60, times.sunrise, times.sunset)
   const routes = useMemo(() => flowRoutes(state, descriptors), [state, descriptors])
   const active = useMemo(() => Object.fromEntries(SOURCES.map((src) => [src, (state?.siteSupply[src] ?? 0) > 0])) as

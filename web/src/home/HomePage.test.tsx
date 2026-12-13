@@ -170,6 +170,35 @@ describe('HomePage', () => {
     expect(box.queryByText(/%/)).not.toBeInTheDocument()
   })
 
+  it('reveals a section when its heading intersects', () => {
+    type Notify = (entries: Pick<IntersectionObserverEntry, 'target' | 'isIntersecting'>[]) => void
+    const observers: { callback: Notify; options?: IntersectionObserverInit; targets: Element[] }[] = []
+    vi.stubGlobal('IntersectionObserver', class {
+      private readonly targets: Element[] = []
+
+      constructor(callback: Notify, options?: IntersectionObserverInit) {
+        observers.push({ callback, options, targets: this.targets })
+      }
+
+      observe(target: Element) { this.targets.push(target) }
+      unobserve() {}
+      disconnect() {}
+    })
+    render(<HomePage />)
+
+    const reveal = observers.find(({ options }) => options?.threshold === 0 && options.rootMargin === '0px 0px -10% 0px')
+    expect(reveal?.targets).toEqual([
+      screen.getByRole('heading', { level: 1 }),
+      ...screen.getAllByRole('heading', { level: 2 }),
+    ])
+
+    const problemHeading = screen.getByRole('heading', { level: 2, name: 'The problem: power cuts and peak prices' })
+    reveal?.callback([{ target: problemHeading, isIntersecting: true }])
+
+    expect(document.getElementById('problem')).toHaveAttribute('data-seen')
+    expect(document.getElementById('solution')).not.toHaveAttribute('data-seen')
+  })
+
   it('renders without IntersectionObserver', () => {
     const original = globalThis.IntersectionObserver
     Reflect.deleteProperty(globalThis, 'IntersectionObserver')
