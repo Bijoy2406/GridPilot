@@ -64,10 +64,13 @@ export default function HomePage() {
     const reveal = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         // Set directly on the element: React never renders this attribute, so it is not overwritten.
-        if (entry.isIntersecting) entry.target.setAttribute('data-seen', '')
+        if (entry.isIntersecting) entry.target.closest('section')?.setAttribute('data-seen', '')
       }
-    }, { threshold: 0.15 })
-    sections.forEach((section) => { center.observe(section); reveal.observe(section) })
+    }, { threshold: 0, rootMargin: '0px 0px -10% 0px' })
+    sections.forEach((section) => {
+      center.observe(section)
+      reveal.observe(section.querySelector('h1, h2') ?? section)
+    })
     return () => { center.disconnect(); reveal.disconnect(); window.clearTimeout(settle.current) }
   }, [])
 

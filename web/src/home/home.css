@@ -1,11 +1,5 @@
 /* Gridpilot AI home page: six full-screen "slides" for the 3-minute pitch. Uses the app's navy + solar tokens. */
 
-html:has(.home) { scroll-snap-type: y mandatory; }
-@media (max-width: 640px), (max-height: 560px) {
-  /* Phones and short screens: free scrolling, so a tall section is never cut. */
-  html:has(.home) { scroll-snap-type: none; }
-}
-
 .home {
   --home-gutter: var(--site-gutter);
   --home-nav-h: var(--nav-h);
@@ -61,7 +55,7 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 
 /* ---------- Sections ---------- */
 .home-section {
-  position: relative; min-height: 100vh; min-height: 100svh; scroll-snap-align: start;
+  position: relative; min-height: 100vh; min-height: 100svh;
   display: flex; align-items: center;
   padding: calc(var(--home-nav-h) + clamp(1.5rem, 4vh, 3.5rem)) calc(var(--home-gutter) + 24px) clamp(2rem, 5vh, 4rem) var(--home-gutter);
 }
