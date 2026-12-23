@@ -7,29 +7,561 @@
   white-space: nowrap; border: 0;
 }
 
-/* ---------- Page shell: sidebar + content ---------- */
-.dash-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
-.dash-sidebar { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
-.dash-main { min-width: 0; }
-.dash-sidebar .page-tabs { margin: 0; }
-@media (min-width: 1100px) {
-  .dash-layout { grid-template-columns: 15.5rem minmax(0, 1fr); gap: 1.5rem; }
-  .dash-sidebar { position: sticky; top: calc(var(--nav-h) + 1rem); }
-  .dash-sidebar .page-tabs {
-    flex-direction: column; flex-wrap: nowrap; width: 100%; gap: 0.2rem; padding: 0.45rem;
-    border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm);
-  }
-  .dash-sidebar .page-tabs button { width: 100%; justify-content: flex-start; padding: 0.7rem 0.9rem; font-size: 0.92rem; border-radius: var(--radius-md); }
-  .dash-sidebar .page-tabs[data-indicator="on"]::before { border-radius: var(--radius-md); }
+/* ---------- Page shell: dedicated left sidebar + center content + dedicated right chat sidebar ---------- */
+.dash-shell {
+  width: 100%;
+  padding: 0;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
+
+.dash-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  flex: 1 0 auto;
+  min-height: calc(100vh - var(--nav-h));
+}
+
+.dash-sidebar {
+  min-width: 0;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  padding: 0.85rem 1rem;
+}
+
+.dash-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.dash-main {
+  min-width: 0;
+  padding: 1rem clamp(1rem, 2.2vw, 1.75rem) 2rem;
+}
+
+.dash-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 1.25rem;
+  margin-bottom: 0.95rem;
+}
+
+.dash-header .page-title {
+  margin: 0;
+}
+
+.dash-header .page-title h1 {
+  font-size: clamp(1.25rem, 1.8vw, 1.55rem);
+}
+
+.dash-header .page-title p {
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+}
+
+.dash-header .honesty-strip {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
+}
+
+.dash-sidebar .page-tabs { margin: 0; }
 .page-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; }
 .page-tabs button svg { flex: none; }
 @media (max-width: 520px) { .page-tabs button svg { display: none; } }
 
-.day-selector { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1rem; box-shadow: var(--shadow-sm); }
-.day-selector .day-field p { margin: 0.1rem 0 0; font-size: 0.78rem; line-height: 1.45; }
-/* Beside the views the select is narrow, so its full label shows under it; on a wide select it would repeat. */
-@media (max-width: 1099px) { .day-selector .day-field p { display: none; } }
+.day-selector {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 0.9rem;
+}
+
+.day-picker-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.45rem;
+}
+
+.day-picker-trigger {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.62rem 0.72rem;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.day-picker-trigger:hover {
+  border-color: var(--c-blue);
+  background: var(--surface);
+}
+
+.day-picker-trigger:focus-visible,
+.day-picker-trigger.is-open {
+  border-color: var(--c-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-blue) 18%, transparent);
+  outline: none;
+}
+
+.day-picker-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-blue) 12%, transparent);
+  color: var(--c-blue);
+  flex-shrink: 0;
+}
+
+.day-picker-value {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.08rem;
+}
+
+.day-picker-date {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-picker-weekday {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.day-picker-sub {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-picker-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+.day-picker-trigger.is-open .day-picker-chevron {
+  transform: rotate(180deg);
+  color: var(--c-blue);
+}
+
+.day-picker-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.day-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.day-badge--demo {
+  background: color-mix(in srgb, var(--c-blue) 14%, transparent);
+  color: var(--link);
+}
+
+.day-badge--outage {
+  background: color-mix(in srgb, var(--c-orange) 15%, transparent);
+  color: var(--c-orange);
+}
+
+.day-badge--holiday {
+  background: color-mix(in srgb, var(--c-teal) 16%, transparent);
+  color: var(--success-strong);
+}
+
+.day-picker-popover {
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 18px 42px -12px rgba(11, 37, 69, 0.28), 0 4px 12px -2px rgba(11, 37, 69, 0.08);
+  overflow: hidden;
+  animation: day-popover-in 140ms ease-out;
+}
+
+@keyframes day-popover-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.day-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+
+.day-picker-search-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.day-picker-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.day-picker-search input::placeholder {
+  color: var(--muted);
+}
+
+.day-picker-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.day-picker-clear:hover {
+  background: var(--surface-tint);
+  color: var(--text-primary);
+}
+
+.day-picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.day-picker-filters button {
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.day-picker-filters button:hover {
+  border-color: var(--c-blue);
+  color: var(--link);
+}
+
+.day-picker-filters button[aria-pressed="true"] {
+  background: var(--c-blue);
+  border-color: var(--c-blue);
+  color: var(--on-accent);
+}
+
+.day-picker-list {
+  overflow-y: auto;
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.day-picker-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.day-picker-option:hover,
+.day-picker-option.is-active {
+  background: var(--surface-tint);
+}
+
+.day-picker-option.is-selected {
+  background: color-mix(in srgb, var(--c-blue) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--c-blue) 35%, transparent);
+}
+
+.day-picker-option:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -2px;
+}
+
+.day-picker-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.day-picker-option-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.day-picker-option-date {
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.day-picker-option-iso {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.day-picker-option-label {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.day-picker-option-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+}
+
+.day-picker-check {
+  color: var(--c-blue);
+  flex-shrink: 0;
+}
+
+.day-picker-empty {
+  margin: 0;
+  padding: 1.2rem 0.75rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-picker-popover,
+  .day-picker-chevron {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- Dedicated right chatbot sidebar ---------- */
+.chat-sidebar-shell {
+  min-width: 0;
+  position: relative;
+}
+
+@media (min-width: 1100px) {
+  .dash-layout {
+    grid-template-columns: 15.25rem minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+
+  .dash-sidebar {
+    position: sticky;
+    top: var(--nav-h);
+    height: calc(100vh - var(--nav-h));
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+    padding: 1.1rem 0.85rem;
+  }
+
+  .dash-sidebar .page-tabs {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 0.2rem;
+    padding: 0.35rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+
+  .dash-sidebar .page-tabs button {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0.65rem 0.85rem;
+    font-size: 0.9rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .dash-sidebar .page-tabs[data-indicator="on"]::before {
+    border-radius: var(--radius-sm);
+  }
+
+  /* Right sidebar when expanded */
+  .chat-sidebar-shell.is-open {
+    width: clamp(20.5rem, 24vw, 24.5rem);
+    border-left: 1px solid var(--line);
+    background: var(--bg-page);
+  }
+
+  .chat-sidebar-shell .chat-panel.chat-sidebar {
+    position: sticky;
+    top: var(--nav-h);
+    right: auto;
+    bottom: auto;
+    z-index: 5;
+    width: 100%;
+    max-width: none;
+    height: calc(100vh - var(--nav-h));
+    max-height: calc(100vh - var(--nav-h));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform-origin: right center;
+  }
+
+  .chat-sidebar-shell .chat-panel.chat-sidebar .chat-scroll {
+    flex: 1 1 auto;
+  }
+
+  /* Right edge reopen tab when collapsed */
+  .chat-sidebar-shell.is-collapsed {
+    width: 0;
+  }
+
+  .chat-sidebar-shell.is-collapsed .chat-launcher-wrap {
+    position: fixed;
+    top: calc(var(--nav-h) + 1rem);
+    right: 0;
+    bottom: auto;
+    z-index: 40;
+  }
+
+  .chat-sidebar-shell.is-collapsed .chat-launcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    padding: 0.45rem 0.65rem 0.45rem 0.5rem;
+    border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+    border-right: 0;
+    box-shadow: -4px 4px 18px var(--launcher-shadow);
+  }
+
+  .chat-sidebar-shell.is-collapsed .chat-launcher .chat-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .chat-sidebar-shell.is-collapsed .chat-launcher .chat-avatar svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .chat-sidebar-shell.is-collapsed .chat-launcher-arrow {
+    color: var(--on-brand);
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 1099px) {
+  .chat-sidebar-shell .chat-panel.chat-sidebar {
+    position: fixed;
+    top: var(--nav-h);
+    right: 0;
+    bottom: 0;
+    width: min(24rem, 100vw);
+    max-width: 100vw;
+    height: calc(100dvh - var(--nav-h));
+    max-height: none;
+    border-radius: 0;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    z-index: 1001;
+  }
+
+  .chat-sidebar-shell .chat-panel.chat-sidebar .chat-scroll {
+    flex: 1 1 auto;
+  }
+
+  .chat-launcher-arrow {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .chat-sidebar-shell .chat-panel.chat-sidebar {
+    top: 0;
+    height: 100dvh;
+    width: 100vw;
+    z-index: 1003;
+  }
+}
 
 /* ---------- Cards: one look for every panel of the plan ---------- */
 .schedule-panel.panel { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; }

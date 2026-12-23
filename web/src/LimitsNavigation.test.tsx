@@ -214,7 +214,7 @@ it('scrolls exactly once for each new request, including after leaving and revis
 })
 
 it.each(['banner', 'first card', 'second card', 'same-day'])('uses the settling navigation from the %s entry point while daily values are pending', async (entry) => {
-  window.history.replaceState(null, '', entry === 'same-day' ? '/' : '/#backtest')
+  window.history.replaceState(null, '', entry === 'same-day' ? '/#plan' : '/#backtest')
   const daily = deferredResponse()
   mockApi(undefined, daily.promise)
   render(<App />)

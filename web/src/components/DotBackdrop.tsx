@@ -7,8 +7,8 @@ import './dot-backdrop.css'
 const DotField = lazy(() => import('../fx/DotField'))
 
 const THEME = {
-  dark: { gradientFrom: '#5B8DEF', gradientTo: '#2DBFA5', baseOpacity: 0.38 },
-  light: { gradientFrom: '#2F6FDB', gradientTo: '#14A38B', baseOpacity: 0.42 },
+  dark: { gradientFrom: '#7FA8F5', gradientTo: '#5ED6BF', baseOpacity: 0.18, opacity: 0.7 },
+  light: { gradientFrom: '#8CB4F2', gradientTo: '#6FD1BF', baseOpacity: 0.14, opacity: 0.62 },
 }
 
 /**

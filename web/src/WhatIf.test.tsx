@@ -1,14 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture, backtestFixture } from './test/backtestFixture'
 import { paretoFixture } from './test/paretoFixture'
 import { findStable } from './test/stable'
+import { pickPlanningDay } from './test/dayPicker'
 import type { components } from './api/generated'
 
-beforeEach(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, writable: true, value: vi.fn() }) })
+beforeEach(() => {
+  window.history.replaceState(null, '', '/#plan')
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, writable: true, value: vi.fn() })
+})
+afterEach(() => { window.history.replaceState(null, '', '/') })
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 function cloudFixture(): components['schemas']['CloudResponse'] {
@@ -87,7 +92,7 @@ describe('cloud event', () => {
     render(<App />)
     await openCloud()
     await screen.findByText('Slow down')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-01' } })
+    pickPlanningDay('2024-07-01')
     expect(screen.getByRole('button', { name: 'Trigger cloud event' })).toBeDisabled()
   })
   it('clears a completed result when weight changes and aborts on unmount', async () => {
@@ -111,7 +116,7 @@ describe('cloud event', () => {
     render(<App />)
     await openCloud()
     expect(screen.getByText('Re-planning simulated cloud event…')).toBeVisible()
-    fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-01' } })
+    pickPlanningDay('2024-07-01')
     expect(signal?.aborted).toBe(true)
     await act(async () => resolve(json(cloudFixture())))
     expect(screen.queryByRole('region', { name: 'Simulated cloud event result' })).not.toBeInTheDocument()
@@ -144,7 +149,7 @@ describe('operator overrides', () => {
     expect(sent.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
       { date: '2024-07-02', w: 0.5, overrides: [{ time: '18:30', generator_kw: 0 }] },
     ])
-    fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-01' } })
+    pickPlanningDay('2024-07-01')
     await waitFor(() => expect(screen.getByRole('region', { name: 'Plan results' })).toHaveAttribute('aria-busy', 'false'))
     expect(screen.queryByRole('button', { name: /Try a real scenario/ })).not.toBeInTheDocument()
   })
@@ -163,7 +168,7 @@ describe('operator overrides', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Re-solve with overrides' }))
     const result = await screen.findByRole('region', { name: 'Plan with your overrides' })
     fireEvent.click(within(result).getByRole('button', { name: 'Ask why' }))
-    const dialog = within(screen.getByRole('dialog'))
+    const dialog = within(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' }))
     const question = 'Why is this plan not safe to execute?'
     expect(dialog.getByRole('textbox')).toHaveValue(question)
     expect(dialog.getByRole('textbox')).toHaveFocus()
@@ -285,12 +290,12 @@ describe('guided demo', () => {
     const fetchMock = mockApi()
     render(<App />)
     await screen.findByText('152,703')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-01' } })
+    pickPlanningDay('2024-07-01')
     fireEvent.change(screen.getByRole('slider', { name: 'Cost vs carbon' }), { target: { value: '0.8' } })
     fireEvent.click(screen.getByRole('button', { name: 'Demo mode' }))
     const guide = screen.getByRole('region', { name: 'Guided demo' })
     expect(guide).toHaveTextContent('Problem')
-    expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveValue('2024-07-02')
+    expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveAttribute('data-value', '2024-07-02')
     expect(screen.getByRole('slider', { name: 'Cost vs carbon' })).toHaveValue('0.5')
     fireEvent.click(within(guide).getByRole('button', { name: 'Next' }))
     expect(guide).toHaveTextContent('Side by side')
@@ -304,14 +309,14 @@ describe('guided demo', () => {
     expect(screen.getByLabelText('Solar drop %')).toHaveValue('60')
     expect(screen.getByLabelText('Cloud duration')).toHaveValue('120')
     fireEvent.click(within(guide).getByRole('button', { name: 'Next' }))
-    expect(screen.getByRole('dialog')).toBeVisible()
+    expect(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).toBeVisible()
     expect(screen.getByRole('textbox', { name: 'Ask about the plan' })).toHaveValue('Why did you run the generator at 7 PM?')
     expect(fetchMock.mock.calls.some(([url]) => url.includes('/explain'))).toBe(false)
     fireEvent.click(within(guide).getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('tab', { name: 'Backtest results' })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByRole('heading', { name: 'Limits and methodology' })).toBeVisible()
     await waitFor(() => expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled())
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Gridpilot AI Assistant' })).not.toBeInTheDocument()
     fireEvent.click(within(guide).getByRole('button', { name: 'Back' }))
     expect(guide).toHaveTextContent('Ask why')
     await user.keyboard('{Escape}')
@@ -339,7 +344,7 @@ describe('guided demo', () => {
     render(<App />)
     await screen.findByRole('combobox', { name: 'Planning day' })
     fireEvent.click(screen.getByRole('button', { name: 'Demo mode' }))
-    expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveValue('2024-07-01')
+    expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveAttribute('data-value', '2024-07-01')
   })
   it('supports keyboard buttons and uses instant scrolling with reduced motion', async () => {
     const user = userEvent.setup()

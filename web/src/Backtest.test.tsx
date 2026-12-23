@@ -5,6 +5,7 @@ import App from './App'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture, backtestFixture, baselineNames, caveats } from './test/backtestFixture'
 import { focusAndPress } from './test/stable'
+import { pickPlanningDay } from './test/dayPicker'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 function mockApi(report: () => Promise<Response> = async () => json(backtestFixture()), initialPlan = planFixture(), daily: (weight: number) => Promise<Response> = async (weight) => json(backtestDaysFixture(weight))) {
@@ -23,6 +24,7 @@ function mockApi(report: () => Promise<Response> = async () => json(backtestFixt
   return fetchMock
 }
 beforeEach(() => {
+  window.history.replaceState(null, '', '/#plan')
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, writable: true, value: vi.fn() })
 })
@@ -37,7 +39,7 @@ it('keeps date, slider, plan and chat draft mounted while tabs switch, with hash
   const user = userEvent.setup()
   render(<App />)
   await screen.findByText('152,703')
-  await user.selectOptions(screen.getByRole('combobox'), '2024-07-01')
+  pickPlanningDay('2024-07-01')
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.3' } })
   await user.click(screen.getByRole('button', { name: 'Open plan explainer' }))
   await user.type(screen.getByRole('textbox'), 'My draft question')
@@ -49,10 +51,13 @@ it('keeps date, slider, plan and chat draft mounted while tabs switch, with hash
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'backtest-tab')
   await screen.findByRole('heading', { name: baselineNames.baseline_solar_first })
   await user.keyboard('{Home}')
-  expect(planTab).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveAttribute('aria-selected', 'true')
   expect(window.location.hash).toBe('')
+  await user.click(planTab)
+  expect(planTab).toHaveAttribute('aria-selected', 'true')
+  expect(window.location.hash).toBe('#plan')
   expect(screen.getByRole('slider')).toHaveValue('0.3')
-  expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveValue('2024-07-01')
+  expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveAttribute('data-value', '2024-07-01')
   expect(screen.getByRole('textbox')).toHaveValue('My draft question')
   expect(screen.getByText('152,703')).toBeInTheDocument()
   await openBacktest()
@@ -265,7 +270,7 @@ it('explains a non-backtest date and an unsupported solved weight', async () => 
   const card = screen.getByRole('region', { name: 'Baseline vs Gridpilot AI, same day' })
   expect(await within(card).findByRole('table')).toBeVisible()
   expect(within(card).queryByText(/^Set the balance/)).not.toBeInTheDocument()
-  await userEvent.selectOptions(screen.getByRole('combobox'), '2025-07-02')
+  pickPlanningDay('2025-07-02')
   expect(await screen.findByText(/Date outside the backtest/))
     .toHaveTextContent('The backtest covers 2024 days at 0%, 50% and 100% cost weight.')
 })
@@ -358,7 +363,7 @@ it('does not label the previous day settlement as the selected day while its pla
   const region = await screen.findByRole('region', { name: 'Baseline vs Gridpilot AI, same day' })
   await within(region).findByRole('table')
   fetchMock.mockImplementation(() => new Promise<Response>(() => {}))
-  await userEvent.selectOptions(screen.getByRole('combobox'), '2024-07-01')
+  pickPlanningDay('2024-07-01')
   expect(within(region).queryByRole('table')).not.toBeInTheDocument()
   expect(region).toHaveTextContent('Waiting for the solved plan for 2024-07-01')
 })

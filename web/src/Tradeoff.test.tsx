@@ -5,6 +5,7 @@ import { days, planFixture } from './test/fixtures'
 import { paretoFixture } from './test/paretoFixture'
 import { backtestFixture, backtestDaysFixture } from './test/backtestFixture'
 import { clickUntil } from './test/stable'
+import { pickPlanningDay } from './test/dayPicker'
 // The real view is lazy and pulls in three.js; jsdom never imports it.
 vi.mock('./campus/CampusView', () => ({
   default: (props: { plan: { date: string } | null; theme: string; loading?: boolean }) =>
@@ -23,10 +24,10 @@ function setupApi(hash = '') {
   return fetcher
 }
 it('adds the lazy trade-off tab and preserves the planning slider', async () => {
-  const fetcher = setupApi()
+  const fetcher = setupApi('#plan')
   render(<App />)
   await screen.findByRole('combobox')
-  expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'])
+  expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Campus 3D', "Today's plan", 'Trade-off', 'Backtest results'])
   expect(fetcher.mock.calls.filter(([url]) => url.includes('/pareto'))).toHaveLength(0)
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.2' } })
   fireEvent.click(screen.getByRole('button', { name: 'See the trade-off curve' }))
@@ -57,7 +58,7 @@ it('moves through all four tabs with arrows and Home/End, including wraparound',
   await screen.findByText(/From the cheapest/)
 })
 
-it.each([['', "Today's plan"], ['#tradeoff', 'Trade-off'], ['#campus', 'Campus 3D'], ['#backtest', 'Backtest results'], ['#limits', 'Backtest results']])('maps the initial hash %s and follows external changes', async (hash, name) => {
+it.each([['', 'Campus 3D'], ['#plan', "Today's plan"], ['#tradeoff', 'Trade-off'], ['#campus', 'Campus 3D'], ['#backtest', 'Backtest results'], ['#limits', 'Backtest results']])('maps the initial hash %s and follows external changes', async (hash, name) => {
   setupApi(hash)
   render(<App />)
   expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
@@ -71,7 +72,7 @@ it.each([['', "Today's plan"], ['#tradeoff', 'Trade-off'], ['#campus', 'Campus 3
     window.history.replaceState(null, '', '/')
     window.dispatchEvent(new HashChangeEvent('hashchange'))
   })
-  expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveAttribute('aria-selected', 'true')
 })
 
 it('fetches changed days only while open, reuses cached days and applies the selected setting to the plan', async () => {
@@ -92,7 +93,7 @@ it('fetches changed days only while open, reuses cached days and applies the sel
   fireEvent.click(await screen.findByRole('button', { name: 'Use this setting' }))
   await waitFor(() => expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveAttribute('aria-selected', 'true'))
   await waitFor(() => expect(screen.getByRole('slider')).toHaveValue('0.4'))
-  fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-02' } })
+  pickPlanningDay('2024-07-02')
   expect(paretoCalls()).toHaveLength(2)
   fireEvent.click(screen.getByRole('tab', { name: 'Trade-off' }))
   await waitFor(() => expect(screen.getByRole('region', { name: 'Trade-off results' })).not.toHaveClass('is-stale'))

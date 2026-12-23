@@ -5,6 +5,7 @@ import App from './App'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture } from './test/backtestFixture'
 import { fakeLayout } from './test/layout'
+import { pickPlanningDay } from './test/dayPicker'
 
 // The real view is lazy and pulls in three.js; jsdom never imports it.
 vi.mock('./campus/CampusView', () => ({
@@ -40,16 +41,17 @@ function planWithOutage(overrides?: Parameters<typeof planFixture>[0]) {
 }
 
 describe('schedule dashboard', () => {
-  it('links the header logo and footer Home link to the home page', async () => {
+  beforeEach(() => { window.history.replaceState(null, '', '/#plan') })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('links the header logo to the home page and omits the footer', async () => {
     mockApi()
     render(<App />)
     const nav = screen.getByRole('banner')
     expect(within(nav).getByRole('link', { name: 'Gridpilot AI home' })).toHaveAttribute('href', '/')
     expect(within(nav).queryByRole('link', { name: 'Home' })).toBeNull()
     expect(within(nav).getByText('Historical replay').closest('a, button')).toBeNull()
-    const footer = screen.getByRole('contentinfo')
-    expect(within(footer).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
-    expect(within(footer).getByText('Simulated data · 2024 replay')).toBeInTheDocument()
+    expect(screen.queryByRole('contentinfo')).toBeNull()
     expect(screen.getByRole('heading', { level: 1, name: 'Dispatch dashboard' })).toBeInTheDocument()
     expect(screen.getByText('Dhaka commercial microgrid · 1,000 kWh battery · 96 slots of 15 min')).toBeInTheDocument()
     await screen.findByText('152,703')
@@ -60,11 +62,11 @@ describe('schedule dashboard', () => {
     render(<App />)
     await screen.findByText('152,703')
     const tab = (name: string) => screen.getByRole('tab', { name })
-    fireEvent.keyDown(tab("Today's plan"), { key: 'ArrowDown' })
-    expect(tab('Campus 3D')).toHaveAttribute('aria-selected', 'true')
-    expect(tab('Campus 3D')).toHaveFocus()
-    fireEvent.keyDown(tab('Campus 3D'), { key: 'ArrowUp' })
+    fireEvent.keyDown(tab('Campus 3D'), { key: 'ArrowDown' })
+    expect(tab("Today's plan")).toHaveAttribute('aria-selected', 'true')
+    expect(tab("Today's plan")).toHaveFocus()
     fireEvent.keyDown(tab("Today's plan"), { key: 'ArrowUp' })
+    fireEvent.keyDown(tab('Campus 3D'), { key: 'ArrowUp' })
     expect(tab('Backtest results')).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -87,7 +89,7 @@ describe('schedule dashboard', () => {
     } finally { restore() }
   })
 
-  it('gives the schedule its own workspace and renders the floating chat outside the tab layout', async () => {
+  it('gives the schedule its own workspace and renders the chat as a dedicated right sidebar outside the tabpanels', async () => {
     mockApi()
     const { container } = render(<App />)
     await screen.findByText('152,703')
@@ -103,17 +105,20 @@ describe('schedule dashboard', () => {
     const energy = within(results).getByRole('region', { name: 'Energy supply and demand chart' })
     expect(slider.compareDocumentPosition(energy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
-    expect(screen.getByRole('dialog').closest('[role="tabpanel"]')).toBeNull()
-    expect(screen.getByRole('dialog').parentElement).toBe(document.body)
+    const chatSidebar = screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })
+    expect(chatSidebar.closest('[role="tabpanel"]')).toBeNull()
+    expect(chatSidebar.closest('.dash-layout')).not.toBeNull()
   })
 
   it('loads labelled days, selects the demo day and requests its plan at w=0.5', async () => {
     const fetchMock = mockApi()
     render(<App />)
     const picker = await screen.findByRole('combobox', { name: 'Planning day' })
-    expect(within(picker).getByRole('option', { name: '2024-07-01 — Ordinary workday' })).toBeInTheDocument()
-    expect(within(picker).getByRole('option', { name: '2024-07-02 — Demo day: monsoon' })).toBeInTheDocument()
-    expect(picker).toHaveValue('2024-07-02')
+    expect(picker).toHaveAttribute('data-value', '2024-07-02')
+    fireEvent.click(picker)
+    expect(screen.getByRole('option', { name: /2024-07-01.*Ordinary workday/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /2024-07-02.*Demo day: monsoon/ })).toBeInTheDocument()
+    fireEvent.click(picker)
     expect(await screen.findByText('152,703')).toBeInTheDocument()
     expect(screen.getByText('9,093')).toBeInTheDocument()
     expect(screen.getByText('Optimal plan')).toBeInTheDocument()
@@ -127,7 +132,6 @@ describe('schedule dashboard', () => {
   })
 
   it('keeps full planning day labels in the options and selected title', async () => {
-    const user = userEvent.setup()
     const label = 'Monsoon planning day with synthetic load, simulated PV, and synthetic outages'
     mockApi(planFixture(), { ...days, days: days.days.map((day) => (
       day.demo ? { ...day, label } : day
@@ -135,9 +139,10 @@ describe('schedule dashboard', () => {
     render(<App />)
     const picker = await screen.findByRole('combobox', { name: 'Planning day' })
     const fullLabel = `2024-07-02 — ${label}`
-    expect(within(picker).getByRole('option', { name: fullLabel })).toBeInTheDocument()
     expect(picker).toHaveAttribute('title', fullLabel)
-    await user.selectOptions(picker, '2024-07-01')
+    fireEvent.click(picker)
+    expect(screen.getByRole('option', { name: new RegExp(label) })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /2024-07-01/ }))
     expect(picker).toHaveAttribute('title', '2024-07-01 — Ordinary workday')
     expect(screen.getByRole('heading', { level: 2, name: 'Plan for 1 Jul 2024' })).toBeInTheDocument()
   })
@@ -286,7 +291,7 @@ describe('schedule dashboard', () => {
     render(<App />)
     const askWhy = await screen.findByRole('button', { name: 'Ask why' })
     fireEvent.click(askWhy)
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })
     const composer = within(dialog).getByRole('textbox', { name: 'Ask about the plan' })
     expect(composer).toHaveValue('Why is this plan not safe to execute?')
     expect(composer).toHaveFocus()
@@ -318,7 +323,7 @@ describe('schedule dashboard', () => {
     mockApi(planFixture(), { ...days, days: [days.days[0]] })
     render(<App />)
     await screen.findByText('152,703')
-    expect(screen.getByRole('combobox')).toHaveValue('2024-07-01')
+    expect(screen.getByRole('combobox', { name: 'Planning day' })).toHaveAttribute('data-value', '2024-07-01')
   })
 
   it('handles an empty day list without requesting a plan', async () => {
@@ -347,7 +352,6 @@ describe('schedule dashboard', () => {
   })
 
   it('keeps the previous chart dimmed until the next day arrives', async () => {
-    const user = userEvent.setup()
     const fetchMock = mockApi()
     render(<App />)
     await screen.findByText('152,703')
@@ -356,7 +360,7 @@ describe('schedule dashboard', () => {
     fetchMock.mockImplementation((url: string) => url.endsWith('/plan')
       ? new Promise<Response>((resolve) => { resolveNext = resolve })
       : originalHandler(url))
-    await user.selectOptions(screen.getByRole('combobox'), '2024-07-01')
+    pickPlanningDay('2024-07-01')
     expect(screen.getByText('152,703')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Plan results' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('region', { name: 'Energy supply and demand chart' })).toBeInTheDocument()
@@ -373,7 +377,6 @@ describe('schedule dashboard', () => {
   })
 
   it('ignores an old response after the user switches days', async () => {
-    const user = userEvent.setup()
     let resolveOld!: (response: Response) => void
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/days')) return json(days)
@@ -386,7 +389,7 @@ describe('schedule dashboard', () => {
     }))
     render(<App />)
     await waitFor(() => expect(resolveOld).toBeDefined())
-    await user.selectOptions(screen.getByRole('combobox'), '2024-07-01')
+    pickPlanningDay('2024-07-01')
     await screen.findByText('321')
     await act(async () => resolveOld(json(planFixture({ safe: false }))))
     expect(screen.queryByText('152,703')).not.toBeInTheDocument()
@@ -398,8 +401,8 @@ describe('schedule dashboard', () => {
 const honestNote = 'Cost and CO₂ trade off only a little on this site because grid emissions per kWh stay constant. The plan changes mostly between Cleanest and about 26% cost weight. Beyond that, it stays the cheapest plan.'
 
 describe('cost and carbon control', () => {
-  beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
+  beforeEach(() => { window.history.replaceState(null, '', '/#plan'); vi.useFakeTimers() })
+  afterEach(() => { window.history.replaceState(null, '', '/'); vi.useRealTimers() })
 
   async function start() {
     render(<App />)
@@ -473,7 +476,7 @@ describe('cost and carbon control', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8000/plan', expect.objectContaining({
       body: '{"date":"2024-07-02","w":0.3}',
     }))
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2024-07-01' } })
+    pickPlanningDay('2024-07-01')
     await tick()
     expect(slider).toHaveValue('0.3')
     expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8000/plan', expect.objectContaining({
@@ -699,40 +702,36 @@ describe('cost and carbon control', () => {
 describe('campus tab', () => {
   afterEach(() => { window.history.replaceState(null, '', '/') })
 
-  it('lists Campus 3D second, opens it by click, sets #campus and hands the shown plan to the lazy view', async () => {
+  it('lists Campus 3D first as the default view and hands the shown plan to the lazy view', async () => {
     mockApi()
     render(<App />)
-    await screen.findByText('152,703')
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(["Today's plan", 'Campus 3D', 'Trade-off', 'Backtest results'])
-    expect(screen.queryByTestId('campus-stub')).toBeNull()
-    fireEvent.click(screen.getByRole('tab', { name: 'Campus 3D' }))
-    expect(window.location.hash).toBe('#campus')
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Campus 3D', "Today's plan", 'Trade-off', 'Backtest results'])
+    expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveAttribute('aria-selected', 'true')
     const stub = await screen.findByTestId('campus-stub')
+    await waitFor(() => expect(stub).toHaveAttribute('data-date', '2024-07-02'))
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'campus-tab')
-    expect(stub).toHaveAttribute('data-date', '2024-07-02')
     expect(stub).toHaveAttribute('data-loading', 'false')
     expect(['light', 'dark']).toContain(stub.getAttribute('data-theme'))
+    expect(window.location.hash).toBe('')
   })
 
-  it('opens from the #campus hash, and arrow keys move between Plan, Campus and Trade-off', async () => {
+  it('opens from the #campus hash, and arrow keys move between Campus, Plan and Trade-off', async () => {
     window.history.replaceState(null, '', '/#campus')
     mockApi()
     render(<App />)
     expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveAttribute('aria-selected', 'true')
     await screen.findByTestId('campus-stub')
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Campus 3D' }), { key: 'ArrowLeft' })
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Campus 3D' }), { key: 'ArrowRight' })
     expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveFocus()
     fireEvent.keyDown(screen.getByRole('tab', { name: "Today's plan" }), { key: 'ArrowRight' })
-    expect(screen.getByRole('tab', { name: 'Campus 3D' })).toHaveFocus()
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Campus 3D' }), { key: 'ArrowRight' })
     expect(screen.getByRole('tab', { name: 'Trade-off' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Trade-off' }), { key: 'ArrowLeft' })
+    expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveFocus()
   })
 
   it('follows the page theme and keeps the view mounted when switching away', async () => {
     mockApi()
     render(<App />)
-    await screen.findByText('152,703')
-    fireEvent.click(screen.getByRole('tab', { name: 'Campus 3D' }))
     const stub = await screen.findByTestId('campus-stub')
     const before = stub.getAttribute('data-theme')
     fireEvent.click(screen.getByRole('button', { name: /Switch to (dark|light) theme/ }))
@@ -744,13 +743,11 @@ describe('campus tab', () => {
   it('passes the day label and lets the view switch to the Today\'s plan tab to change day', async () => {
     mockApi()
     render(<App />)
-    await screen.findByText('152,703')
-    fireEvent.click(screen.getByRole('tab', { name: 'Campus 3D' }))
     const stub = await screen.findByTestId('campus-stub')
-    expect(stub).toHaveAttribute('data-day-label', 'Demo day: monsoon')
+    await waitFor(() => expect(stub).toHaveAttribute('data-day-label', 'Demo day: monsoon'))
     fireEvent.click(screen.getByRole('button', { name: 'stub: change day' }))
     expect(screen.getByRole('tab', { name: "Today's plan" })).toHaveAttribute('aria-selected', 'true')
-    expect(window.location.hash).toBe('')
+    expect(window.location.hash).toBe('#plan')
   })
 
   it('passes a failed /plan request to the view as an error instead of leaving it loading', async () => {

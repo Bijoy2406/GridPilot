@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 import ExplainerPanel from './components/ExplainerPanel'
 import type { components } from './api/generated'
 import { days, planFixture } from './test/fixtures'
 import { backtestDaysFixture } from './test/backtestFixture'
 import { resetTranscriptionCheck } from './components/voiceSupport'
+import { pickPlanningDay } from './test/dayPicker'
 
 type Answer = components['schemas']['ExplainResponse']
 const questions = [
@@ -52,7 +53,8 @@ async function start() {
   return screen.getByRole('textbox', { name: 'Ask about the plan' })
 }
 function ask() { fireEvent.click(screen.getByRole('button', { name: questions[0] })) }
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); voice = null; resetTranscriptionCheck() })
+beforeEach(() => { window.history.replaceState(null, '', '/#plan') })
+afterEach(() => { window.history.replaceState(null, '', '/'); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); voice = null; resetTranscriptionCheck() })
 
 it('sends exact suggestions with selected date and solved weight; shows verified provenance and sources', async () => {
   const fetchMock = mockApi(undefined, planFixture({ weight: 0.31, weight_requested: 0.305 }))
@@ -84,9 +86,9 @@ it('sends exact suggestions with selected date and solved weight; shows verified
 it('uses requested weight before a plan is available and the current selected date', async () => {
   const fetchMock = mockApi()
   render(<App />)
-  const picker = await screen.findByRole('combobox')
+  await screen.findByRole('combobox', { name: 'Planning day' })
   fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
-  fireEvent.change(picker, { target: { value: '2024-07-01' } })
+  pickPlanningDay('2024-07-01')
   fireEvent.change(screen.getByRole('slider'), { target: { value: '0.7' } })
   ask()
   await screen.findByText('Verified')
@@ -230,7 +232,7 @@ it('keeps history and labels answers about a different selected day', async () =
   await start()
   ask()
   await screen.findByText('Verified')
-  fireEvent.change(screen.getByRole('combobox', { name: 'Planning day' }), { target: { value: '2024-07-01' } })
+  pickPlanningDay('2024-07-01')
   expect(screen.getByText('This answer is about a different day or weight than the one shown.')).toBeInTheDocument()
   expect(screen.getByText('Day 2024-07-02, w = 0.50')).toBeInTheDocument()
 })
@@ -267,34 +269,29 @@ it('puts the dock label inside the launcher and supports opening and closing wit
   await user.tab()
   expect(launcher).toHaveFocus()
   await user.keyboard('{Enter}')
-  expect(screen.getByRole('dialog', { name: 'Gridpilot AI Assistant' })).toBeVisible()
+  expect(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).toBeVisible()
   await user.keyboard('{Escape}')
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(launcher).toHaveFocus()
+  expect(screen.queryByRole('complementary', { name: 'Gridpilot AI Assistant' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Open plan explainer' })).toHaveFocus()
 })
 
-it('opens a labelled dialog, closes from the header and launcher, and returns focus on Escape', async () => {
+it('opens a labelled right sidebar, closes from the right-arrow button, and returns focus on Escape', async () => {
   mockApi()
   render(<App />)
   await screen.findByText('152,703')
   const launcher = screen.getByRole('button', { name: 'Open plan explainer' })
   expect(launcher).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('complementary', { name: 'Gridpilot AI Assistant' })).not.toBeInTheDocument()
   fireEvent.click(launcher)
-  const dialog = screen.getByRole('dialog', { name: 'Gridpilot AI Assistant' })
-  expect(dialog).toHaveAttribute('aria-modal', 'false')
-  expect(launcher).toHaveAttribute('aria-controls', dialog.id)
-  expect(launcher).toHaveAttribute('aria-expanded', 'true')
+  const sidebar = screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })
   expect(screen.getByRole('textbox')).toHaveFocus()
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(launcher).toHaveFocus()
-  fireEvent.click(launcher)
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close plan explainer' }))
-  expect(launcher).toHaveFocus()
-  fireEvent.click(launcher)
-  fireEvent.click(launcher)
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('complementary', { name: 'Gridpilot AI Assistant' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Open plan explainer' })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
+  fireEvent.click(within(sidebar).getByRole('button', { name: 'Close plan explainer' }))
+  expect(screen.queryByRole('complementary', { name: 'Gridpilot AI Assistant' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Open plan explainer' })).toHaveFocus()
 })
 
 it('keeps pending requests and drafts across closing, marks unread answers, and does not steal focus', async () => {
@@ -303,7 +300,7 @@ it('keeps pending requests and drafts across closing, marks unread answers, and 
   mockApi((init) => { signal = init.signal as AbortSignal; return new Promise((resolve) => { resolveAnswer = resolve }) })
   const input = await start()
   ask()
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close plan explainer' }))
+  fireEvent.click(within(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).getByRole('button', { name: 'Close plan explainer' }))
   const launcher = screen.getByRole('button', { name: 'Open plan explainer' })
   expect(signal.aborted).toBe(false)
   await act(async () => resolveAnswer(json(answer())))
@@ -312,13 +309,13 @@ it('keeps pending requests and drafts across closing, marks unread answers, and 
   fireEvent.click(launcher)
   expect(screen.getByText('Verified')).toBeVisible()
   expect(screen.getByRole('textbox')).toBe(input)
-  expect(within(launcher).queryByText('Unread answer')).not.toBeInTheDocument()
+  expect(screen.queryByText('Unread answer')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: questions[0] })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Suggestions' }))
   expect(screen.getByRole('button', { name: questions[0] })).toBeVisible()
   fireEvent.change(input, { target: { value: 'Unsent question' } })
-  fireEvent.click(launcher)
-  fireEvent.click(launcher)
+  fireEvent.click(within(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).getByRole('button', { name: 'Close plan explainer' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
   expect(input).toHaveValue('Unsent question')
   expect(screen.getByText('Verified')).toBeVisible()
 })
@@ -330,7 +327,7 @@ it('stays available with the same conversation on every tab', async () => {
   await screen.findByText('Verified')
   for (const name of ['Trade-off', 'Backtest results', "Today's plan"]) {
     fireEvent.click(screen.getByRole('tab', { name }))
-    expect(screen.getByRole('dialog')).toBeVisible()
+    expect(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).toBeVisible()
     expect(screen.getByText('Verified')).toBeVisible()
     expect(screen.getByText('Day 2024-07-02 · w = 0.50')).toBeVisible()
   }
@@ -339,7 +336,7 @@ it('stays available with the same conversation on every tab', async () => {
 it('disables the composer when no planning date is available', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => json({ ...days, days: [] })))
   render(<App />)
-  await screen.findByText('No planning days available.')
+  await within(screen.getByRole('complementary', { name: 'Dashboard navigation' })).findByText('No planning days available.')
   fireEvent.click(screen.getByRole('button', { name: 'Open plan explainer' }))
   expect(screen.getByRole('textbox')).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
@@ -353,7 +350,7 @@ it('locks body scrolling only while the phone sheet is open and restores existin
   document.body.style.overflow = 'auto'
   await start()
   expect(document.body.style.overflow).toBe('hidden')
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close plan explainer' }))
+  fireEvent.click(within(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).getByRole('button', { name: 'Close plan explainer' }))
   expect(document.body.style.overflow).toBe('auto')
   document.body.style.overflow = ''
 })
@@ -405,7 +402,7 @@ it('fills speech input without sending and reads answers with an English voice',
   await screen.findByText('Verified')
   fireEvent.click(screen.getByRole('button', { name: 'Listen' }))
   expect(speak).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en-US', voice, text: 'Generator supplies 269.8 kW.' }))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close plan explainer' }))
+  fireEvent.click(within(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).getByRole('button', { name: 'Close plan explainer' }))
   expect(cancel).toHaveBeenCalled()
 })
 
@@ -606,7 +603,7 @@ it('releases the microphone and uploads nothing when the chat is closed while re
   fireEvent.click(await screen.findByRole('button', { name: 'Start recording' }))
   await screen.findByRole('button', { name: 'Stop and save recording' })
   await speakFor(300)
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close plan explainer' }))
+  fireEvent.click(within(screen.getByRole('complementary', { name: 'Gridpilot AI Assistant' })).getByRole('button', { name: 'Close plan explainer' }))
   await waitFor(() => tracks.forEach((track) => expect(track.stop).toHaveBeenCalled()))
   expect(transcribe).not.toHaveBeenCalled()
 })

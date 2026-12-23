@@ -7,7 +7,7 @@ export interface SkyProps {
   position?: [number, number, number]
 }
 
-export default function Sky({ palette, sky, shadows, radius, position = [-110, 300, 160] }: SkyProps) {
+export default function SkyLight({ palette, sky, shadows, radius, position = [-110, 300, 160] }: SkyProps) {
   const s = radius * 1.45
   return <>
     <hemisphereLight args={[palette.hemiSky, palette.hemiGround, sky.hemiIntensity]} />

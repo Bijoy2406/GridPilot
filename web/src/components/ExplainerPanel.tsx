@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { api } from '../api/client'
 import type { ApiResult, SlotOverride } from '../api/client'
 import type { components } from '../api/generated'
@@ -66,16 +66,17 @@ function AnswerMessage({ answer, date, weight, onSpeechUse }: { answer: Answer; 
 export default function ExplainerPanel({ date, weight, requestedWeight = weight, demoAsk = false, askRequest }: { date: string; weight: number; requestedWeight?: number; demoAsk?: boolean; askRequest?: AskRequest }) {
   const id = useId()
   const [micMessage, setMicMessage] = useState('')
-  const [open, setOpen] = useState(false)
-  const [everOpened, setEverOpened] = useState(false)
+  const [open, setOpen] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 1100px)').matches)
+  const [everOpened, setEverOpened] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 1100px)').matches)
   const [intro, setIntro] = useState(true)
   const [unread, setUnread] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(true)
   const [overrides, setOverrides] = useState<SlotOverride[]>()
-  const openRef = useRef(false)
+  const openRef = useRef(open)
   const launcher = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLElement>(null)
   const returnToLauncher = useRef(false)
+  const focusOnOpen = useRef(false)
 
   useEffect(() => {
     if (open || !returnToLauncher.current) return
@@ -88,13 +89,14 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
     setOpen(false)
     setOverrides(undefined)
     window.speechSynthesis?.cancel()
-    // The launcher is hidden while the chat is open, so it is focused after the re-render (see the effect below).
+    // The reopen button is rendered only while the sidebar is collapsed, so focus moves after re-render.
     returnToLauncher.current = true
   }
 
   function toggle() {
     if (openRef.current) { close(); return }
     openRef.current = true
+    focusOnOpen.current = true
     setOpen(true)
     setEverOpened(true)
     setIntro(false)
@@ -119,6 +121,7 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
   useEffect(() => {
     if (!askRequest?.count) return
     openRef.current = true
+    focusOnOpen.current = true
     setOpen(true)
     setEverOpened(true)
     setIntro(false)
@@ -129,6 +132,7 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
   useEffect(() => {
     if (demoAsk) {
       openRef.current = true
+      focusOnOpen.current = true
       setOpen(true)
       setEverOpened(true)
       setIntro(false)
@@ -149,15 +153,10 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
     return () => clearTimeout(timer)
   }, [])
   useEffect(() => {
-    if (!open) return
+    if (!open || !focusOnOpen.current) return
+    focusOnOpen.current = false
     if (textarea.current && !textarea.current.disabled) textarea.current.focus()
     else dialog.current?.focus()
-    const escape = (event: KeyboardEvent) => {
-      // Let source tooltips consume Escape before closing the whole dialog.
-      if (event.key === 'Escape' && !event.defaultPrevented) close()
-    }
-    document.addEventListener('keydown', escape)
-    return () => document.removeEventListener('keydown', escape)
   }, [open, askRequest])
   useEffect(() => {
     if (!open) return
@@ -220,17 +219,24 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
     void send({ date, w: weight, question: text, overrides })
   }
 
-  return createPortal(<>
-    <div className="chat-launcher-wrap">
-      <button type="button" ref={launcher} className={`chat-launcher${everOpened ? '' : ' is-unopened'}${open ? ' is-open' : ''}`}
-        aria-label={open ? 'Close plan explainer' : 'Open plan explainer'} aria-expanded={open} aria-controls={`${id}-dialog`} onClick={toggle}>
+  return <div className={`chat-sidebar-shell${open ? ' is-open' : ' is-collapsed'}`}>
+    {!open && <div className="chat-launcher-wrap">
+      <button type="button" ref={launcher} className={`chat-launcher${everOpened ? '' : ' is-unopened'}`}
+        aria-label="Open plan explainer" aria-expanded={false} aria-controls={`${id}-dialog`} onClick={toggle}>
+        <ChevronLeft className="chat-launcher-arrow" size={18} aria-hidden="true" />
         <span className="chat-launcher-bot"><BotAvatar /></span>
-        <svg className="chat-launcher-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
-        {!open && <span className={`chat-launcher-label${intro ? ' is-intro' : ''}`}>Ask about your plan</span>}
+        <span className={`chat-launcher-label${intro ? ' is-intro' : ''}`}>Ask about your plan</span>
         {unread && <span className="chat-unread"><span className="chat-sr-only">Unread answer</span></span>}
       </button>
-    </div>
-    <aside ref={dialog} id={`${id}-dialog`} className="panel chat-panel" role="dialog" aria-modal="false" aria-labelledby={`${id}-title`} hidden={!open} tabIndex={-1}>
+    </div>}
+    <aside ref={dialog} id={`${id}-dialog`} className="chat-panel chat-sidebar" role="complementary" aria-labelledby={`${id}-title`}
+      hidden={!open} tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented && !demoAsk) {
+          event.stopPropagation()
+          close()
+        }
+      }}>
     <div className="chat-content">
       <header className="chat-heading">
         <div className="chat-identity">
@@ -239,8 +245,8 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
             <h2 id={`${id}-title`}>Gridpilot AI Assistant</h2>
             <p className="chat-subtitle"><span className="chat-online" aria-hidden="true" /><span className="chat-sr-only">Online · </span>Plan explainer</p>
           </div>
-          <button type="button" className="chat-close" aria-label="Close plan explainer" onClick={close}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+          <button type="button" className="chat-close" aria-label="Close plan explainer" title="Collapse assistant sidebar" onClick={close}>
+            <ChevronRight size={20} aria-hidden="true" />
           </button>
         </div>
         <div className="chat-context-row"><span className="chat-context"><span aria-hidden="true" />Day {date || 'not selected'} · w = {weight.toFixed(2)}{overrideLabel(overrides?.length ?? 0)}</span></div>
@@ -307,5 +313,5 @@ export default function ExplainerPanel({ date, weight, requestedWeight = weight,
       </form>
     </div>
   </aside>
-  </>, document.body)
+  </div>
 }

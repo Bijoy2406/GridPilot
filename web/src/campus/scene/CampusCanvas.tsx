@@ -16,7 +16,7 @@ import Landmarks from './Landmarks'
 import { scenePalette } from './palette'
 import { createHoverGate, type Interaction } from './picking'
 import { useAnimating } from '../useAnimating'
-import Sky from './Sky'
+import Sky from './SkyLight'
 import { lightPosition, sceneTheme, skyAt } from './sky'
 import type { WeatherResponse } from '../../api/client'
 import SkyBackdrop from '../SkyBackdrop'
@@ -151,6 +151,7 @@ function CameraRig({ framing, background, autoRotate, focus, reduced }: {
   })
 
   return <OrbitControls ref={controls} makeDefault target={framing.target} enableDamping dampingFactor={0.08}
+    enableRotate enablePan enableZoom screenSpacePanning
     minDistance={70} maxDistance={Math.max(900, distance * 1.6)} minPolarAngle={0.12} maxPolarAngle={1.36}
     autoRotate={autoRotate} autoRotateSpeed={0.35}
     onStart={() => { touched.current = true; flight.current = null }} />

@@ -13,7 +13,6 @@ import TradeoffView from './components/TradeoffView'
 import { PlanSkeleton } from './components/Skeleton'
 import { createBacktestData } from './backtest/data'
 import type { BacktestData } from './backtest/data'
-import BrandLogo from './components/BrandLogo'
 import SiteNav from './components/SiteNav'
 import DotBackdrop from './components/DotBackdrop'
 import ViewTabs from './components/ViewTabs'
@@ -79,14 +78,14 @@ function PlanPanel({ date, weight, onPlan, onFailure, source, onSeeLimits, onAsk
   </>
 }
 
-const hashTab = (): Tab => window.location.hash === '#tradeoff' ? 'tradeoff' : window.location.hash === '#campus' ? 'campus' : ['#backtest', '#limits'].includes(window.location.hash) ? 'backtest' : 'plan'
+const hashTab = (): Tab => window.location.hash === '#plan' ? 'plan' : window.location.hash === '#tradeoff' ? 'tradeoff' : ['#backtest', '#limits'].includes(window.location.hash) ? 'backtest' : 'campus'
 const planDateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 export default function App() {
   const [backtestData] = useState(createBacktestData)
   const [tabs, setTabs] = useState(() => {
     const tab = hashTab()
-    return { tab, visited: new Set<Tab>(['plan', tab]), limitsRequest: window.location.hash === '#limits' ? 1 : 0 }
+    return { tab, visited: new Set<Tab>(['campus', 'plan', tab]), limitsRequest: window.location.hash === '#limits' ? 1 : 0 }
   })
   const shell = useRef<HTMLDivElement>(null)
   const theme = useDocumentTheme()
@@ -122,7 +121,7 @@ export default function App() {
 
   function selectTab(tab: Tab) {
     setTabs((previous) => ({ tab, visited: new Set([...previous.visited, tab]), limitsRequest: 0 }))
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${tab === 'plan' ? '' : `#${tab}`}`)
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${tab === 'campus' ? '' : `#${tab}`}`)
   }
 
   function seeLimits() {
@@ -186,65 +185,58 @@ export default function App() {
           onClick={() => { if (demoStep === null) goDemoStep(0); else closeDemo() }}>Demo mode</button>
         <span className="nav-pill nav-pill--live"><span className="replay-dot" aria-hidden="true" />Historical replay</span>
       </SiteNav>
-      <div className="page-body container-wrap">
-        <div className="page-title">
-          <h1>Dispatch dashboard</h1>
-          <p>Dhaka commercial microgrid · 1,000 kWh battery · 96 slots of 15 min</p>
-        </div>
-        <p className="honesty-strip">
-          <svg className="strip-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
-            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-          </svg>
-          <span>Synthetic load, simulated PV, synthetic outages. Historical replay.</span>
-        </p>
+      <div className="page-body dash-shell">
         <div className="dash-layout">
           <aside className="dash-sidebar" aria-label="Dashboard navigation">
-            <ViewTabs active={tabs.tab} onSelect={selectTab} />
-            <DaySelector days={days} selectedDate={selectedDate} onChange={setSelectedDate} />
+            <div className="dash-sidebar-inner">
+              <ViewTabs active={tabs.tab} onSelect={selectTab} />
+              <DaySelector days={days} selectedDate={selectedDate} onChange={setSelectedDate} />
+            </div>
           </aside>
           <main className="dash-main">
-          <div role="tabpanel" id="plan-panel" aria-labelledby="plan-tab" hidden={tabs.tab !== 'plan'} tabIndex={0}>
-          <div className="workspace">
-            <section className="panel schedule-panel" aria-labelledby="schedule-title">
-              <div className="panel-heading">
-                <h2 id="schedule-title">{selectedDate ? `Plan for ${planDateFormat.format(new Date(selectedDate))}` : 'Plan'}</h2>
+            <div className="dash-header">
+              <div className="page-title">
+                <h1>Dispatch dashboard</h1>
+                <p>Dhaka commercial microgrid · 1,000 kWh battery · 96 slots of 15 min</p>
               </div>
-              {!days && <PlanSkeleton />}
-              <PlanPanel date={selectedDate} weight={weight} onPlan={setShownPlan} onFailure={setPlanFailure} source={backtestData} onSeeLimits={seeLimits} onAskWhy={() => askWhy()} tuning={tuning} />
-            </section>
-          </div>
-          <CloudEventPanel key={`cloud-${selectedDate}-${weight}-${cloudDemo}`} date={selectedDate} weight={weight} cooldown={cloudCooldown} open={cloudOpen} onOpenChange={setCloudOpen} />
-          <OverridePanel key={`overrides-${selectedDate}-${weight}`} date={selectedDate} weight={weight} cooldown={overrideCooldown} baseline={currentPlan} source={backtestData} onSeeLimits={seeLimits} onAskWhy={askWhy} />
-          </div>
-          <div role="tabpanel" id="campus-panel" aria-labelledby="campus-tab" hidden={tabs.tab !== 'campus'} tabIndex={0}>
-            {tabs.visited.has('campus') && <Suspense fallback={<div className="campus-loading"><p role="status" className="skeleton-status">Loading the 3D campus…</p><PlanSkeleton /></div>}>
-              <CampusView plan={currentPlan} theme={theme} error={campusError} dayLabel={selectedDay?.label}
-                onChangeDay={() => selectTab('plan')}
-                loading={!days || (days.ok && days.data.length > 0 && !currentPlan && !campusError)} />
-            </Suspense>}
-          </div>
-          <div role="tabpanel" id="tradeoff-panel" aria-labelledby="tradeoff-tab" hidden={tabs.tab !== 'tradeoff'} tabIndex={0}>
-            {tabs.visited.has('tradeoff') && <TradeoffView date={selectedDate} days={days?.ok ? days.data : []} weight={weight}
-              active={tabs.tab === 'tradeoff'} onDateChange={setSelectedDate} onUseSetting={(value) => { setWeight(value); selectTab('plan') }} />}
-          </div>
-          <div role="tabpanel" id="backtest-panel" aria-labelledby="backtest-tab" hidden={tabs.tab !== 'backtest'} tabIndex={0}>
-            {tabs.visited.has('backtest') && <BacktestView source={backtestData} limitsRequest={tabs.tab === 'backtest' ? tabs.limitsRequest : 0} onSeeLimits={seeLimits} />}
-          </div>
+              <p className="honesty-strip">
+                <svg className="strip-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                </svg>
+                <span>Synthetic load, simulated PV, synthetic outages. Historical replay.</span>
+              </p>
+            </div>
+            <div role="tabpanel" id="campus-panel" aria-labelledby="campus-tab" hidden={tabs.tab !== 'campus'} tabIndex={0}>
+              {tabs.visited.has('campus') && <Suspense fallback={<div className="campus-loading"><p role="status" className="skeleton-status">Loading the 3D campus…</p><PlanSkeleton /></div>}>
+                <CampusView plan={currentPlan} theme={theme} error={campusError} dayLabel={selectedDay?.label}
+                  onChangeDay={() => selectTab('plan')}
+                  loading={!days || (days.ok && days.data.length > 0 && !currentPlan && !campusError)} />
+              </Suspense>}
+            </div>
+            <div role="tabpanel" id="plan-panel" aria-labelledby="plan-tab" hidden={tabs.tab !== 'plan'} tabIndex={0}>
+              <div className="workspace">
+                <section className="panel schedule-panel" aria-labelledby="schedule-title">
+                  <div className="panel-heading">
+                    <h2 id="schedule-title">{selectedDate ? `Plan for ${planDateFormat.format(new Date(selectedDate))}` : 'Plan'}</h2>
+                  </div>
+                  {!days && <PlanSkeleton />}
+                  <PlanPanel date={selectedDate} weight={weight} onPlan={setShownPlan} onFailure={setPlanFailure} source={backtestData} onSeeLimits={seeLimits} onAskWhy={() => askWhy()} tuning={tuning} />
+                </section>
+              </div>
+              <CloudEventPanel key={`cloud-${selectedDate}-${weight}-${cloudDemo}`} date={selectedDate} weight={weight} cooldown={cloudCooldown} open={cloudOpen} onOpenChange={setCloudOpen} />
+              <OverridePanel key={`overrides-${selectedDate}-${weight}`} date={selectedDate} weight={weight} cooldown={overrideCooldown} baseline={currentPlan} source={backtestData} onSeeLimits={seeLimits} onAskWhy={askWhy} />
+            </div>
+            <div role="tabpanel" id="tradeoff-panel" aria-labelledby="tradeoff-tab" hidden={tabs.tab !== 'tradeoff'} tabIndex={0}>
+              {tabs.visited.has('tradeoff') && <TradeoffView date={selectedDate} days={days?.ok ? days.data : []} weight={weight}
+                active={tabs.tab === 'tradeoff'} onDateChange={setSelectedDate} onUseSetting={(value) => { setWeight(value); selectTab('plan') }} />}
+            </div>
+            <div role="tabpanel" id="backtest-panel" aria-labelledby="backtest-tab" hidden={tabs.tab !== 'backtest'} tabIndex={0}>
+              {tabs.visited.has('backtest') && <BacktestView source={backtestData} limitsRequest={tabs.tab === 'backtest' ? tabs.limitsRequest : 0} onSeeLimits={seeLimits} />}
+            </div>
           </main>
+          <ExplainerPanel demoAsk={demoStep === 4} askRequest={askRequest} date={selectedDate} weight={currentPlan?.weight ?? weight} requestedWeight={weight} />
         </div>
       </div>
-      <ExplainerPanel demoAsk={demoStep === 4} askRequest={askRequest} date={selectedDate} weight={currentPlan?.weight ?? weight} requestedWeight={weight} />
-      <footer className="site-footer">
-        <div className="container-wrap">
-          <div className="footer-summary">
-            <BrandLogo tone="light" className="footer-lockup" />
-            <p>Dhaka commercial microgrid</p>
-            <p>Simulated data · 2024 replay</p>
-            <a className="footer-home" href="/">Home</a>
-          </div>
-          <p className="footer-bottom">Gridpilot AI · Site time: Asia/Dhaka</p>
-        </div>
-      </footer>
     </div>
   )
 }

@@ -14,6 +14,7 @@ export function pickHandlers(id: string, interaction: Interaction) {
     userData: { buildingId: id },
     onClick: (e: ThreeEvent<MouseEvent>) => {
       e.stopPropagation()
+      if (typeof e.delta === 'number' && e.delta > 6) return
       onSelect?.(id)
     },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
