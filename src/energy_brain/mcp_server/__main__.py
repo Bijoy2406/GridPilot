@@ -1,10 +1,11 @@
-"""Run the read-only GridPilot AI MCP server over stdio.
+"""Run the read-only GridPilot AI MCP server over stdio (default) or HTTP.
 
     python -m energy_brain.mcp_server [--data-dir DIR] [--models-dir DIR] [--backtest FILE] [--demo-days FILE]
+    python -m energy_brain.mcp_server --transport http [--host 127.0.0.1] [--port 7861]
 
 The paths default to the repository's ``data/``, ``models/``, ``reports/backtest.json`` and
-``config/demo_days.yaml`` (the same as the web API). No LLM key is needed. stdout carries only the MCP
-protocol; logs go to stderr.
+``config/demo_days.yaml`` (the same as the web API). No LLM key is needed. Over stdio, stdout carries only
+the MCP protocol; logs go to stderr. The HTTP transport is in ``mcp_server/http.py``.
 """
 
 from __future__ import annotations
@@ -31,6 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="python -m energy_brain.mcp_server", description=__doc__.splitlines()[0]
     )
+    ap.add_argument("--transport", choices=("stdio", "http"), default="stdio")
+    ap.add_argument("--host", default="127.0.0.1", help="http only (default: %(default)s)")
+    ap.add_argument("--port", type=int, default=7861, help="http only (default: %(default)s)")
     ap.add_argument("--data-dir", type=Path, help="data folder (default: data/)")
     ap.add_argument("--models-dir", type=Path, help="trained models folder (default: models/)")
     ap.add_argument("--backtest", type=Path, help="backtest report (default: reports/backtest.json)")
@@ -44,7 +48,12 @@ def main(argv: list[str] | None = None) -> int:
     from energy_brain.api.service import PlanService
     from energy_brain.mcp_server.server import GridPilotMCP, build_server
 
-    server = build_server(GridPilotMCP(PlanService(settings_from(args))))
+    app = GridPilotMCP(PlanService(settings_from(args)))
+    if args.transport == "http":
+        from energy_brain.mcp_server.http import run_http
+
+        return run_http(app, args.host, args.port)
+    server = build_server(app)
 
     async def serve() -> None:
         async with stdio_server() as (read, write):

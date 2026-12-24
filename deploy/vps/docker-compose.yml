@@ -7,9 +7,15 @@ services:
     # deploy/artifacts with the trained data and models.
     build: ./app
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     env_file: .env
     environment:
       PORT: "7860"
+      # Trust X-Forwarded-For only from the container's default gateway: the docker-proxy peer (172.20.0.1 on
+      # the VPS) that carries nginx's connections from 127.0.0.1:7860. nginx must overwrite the header.
+      EB_TRUSTED_PROXY: gateway
     ports:
       - "127.0.0.1:7860:7860"   # loopback only: not reachable from the internet except through nginx
     healthcheck:
@@ -18,3 +24,43 @@ services:
       timeout: 10s
       retries: 5
       start_period: 90s
+
+  # The public MCP endpoint (POST /mcp, read-only, no LLM key). Start or stop it without touching the website:
+  #   docker compose up -d --build --no-deps mcp     docker compose stop mcp
+  mcp:
+    build: ./app
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    command: ["python", "-m", "energy_brain.mcp_server", "--transport", "http", "--host", "0.0.0.0", "--port", "7861"]
+    # No env_file: this container must never see the Groq key.
+    environment:
+      EB_TRUSTED_PROXY: gateway
+      EB_MCP_ALLOWED_HOSTS: gridpilot.xven.app
+      # Empty means open access. Set EB_MCP_TOKEN in .env and run `up -d --no-deps mcp` to require or rotate it.
+      EB_MCP_TOKEN: ${EB_MCP_TOKEN:-}
+      # Keep the solver and model libraries to a few threads.
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      EB_HIGHS_THREADS: "1"
+      EB_LGBM_THREADS: "2"
+    ports:
+      - "127.0.0.1:7861:7861"
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    cpus: "2.0"
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7861/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s

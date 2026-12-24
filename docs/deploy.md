@@ -99,6 +99,12 @@ In the Space's **Settings → Variables and secrets**, add:
 | Variable | `LLM_PROVIDER` | `groq` |
 | Variable | `LLM_MODEL` | `openai/gpt-oss-120b` |
 | Variable | `EB_EXPLAIN_CACHE` | `prefer` |
+| Variable | `EB_TRUSTED_PROXY` | `*` (required: the container refuses to start without it) |
+
+`EB_TRUSTED_PROXY=*` keeps the Space's previous behaviour: the Space proxy's addresses are not published, so
+uvicorn trusts every peer and uses the leftmost `X-Forwarded-For` entry. A client can forge that entry, so
+per-client rate limits on the Space are best effort; the global limits still apply. The VPS deployment uses
+`gateway` instead (`deploy/vps/docker-compose.yml`). See "Proxy trust" in `docs/api.md`.
 
 These public variable values also have Docker defaults. The image sets `EB_STATIC_DIR=/app/web-dist` and
 `EB_WARMUP=1`. Leave `PORT` unset for 7860. No `VITE_API_BASE_URL` or CORS setting is needed for this deployment:
@@ -228,7 +234,7 @@ When Docker is available elsewhere, an optional image check from the exported fo
 
 ```bash
 docker build -t gridpilot-demo .
-docker run --rm -p 7860:7860 gridpilot-demo
+docker run --rm -p 7860:7860 -e EB_TRUSTED_PROXY=none gridpilot-demo
 ```
 
 This command runs without a key; matching stored answers work, while other questions report missing live access.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Literal
@@ -74,6 +75,8 @@ def solve_model(
         solver.config.load_solution = False
         solver.config.time_limit = time_limit_s
         solver.config.mip_gap = MIP_REL_GAP
+        if threads := os.environ.get("EB_HIGHS_THREADS"):  # containers; unset = HiGHS default
+            solver.highs_options = {"threads": int(threads)}
         res = solver.solve(m)
         tc = res.termination_condition
         if tc in (TerminationCondition.infeasible, TerminationCondition.infeasibleOrUnbounded):

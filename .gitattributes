@@ -1,0 +1,2 @@
+# Server scripts must keep Unix line endings, also when exported from Windows.
+deploy/vps/*.sh text eol=lf

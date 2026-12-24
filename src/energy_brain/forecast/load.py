@@ -16,6 +16,7 @@ import argparse
 import datetime
 import json
 import logging
+import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -246,10 +247,12 @@ def predict(
     sub_df = sub_df.interpolate(method="time").ffill().bfill()
 
     X_pred = sub_df[FEATURE_COLS]
+    n_threads = os.environ.get("EB_LGBM_THREADS")  # containers; unset = LightGBM default
+    threads = {"num_threads": int(n_threads)} if n_threads else {}
 
     preds = {}
     for q in [0.10, 0.50, 0.90]:
-        preds[q] = np.clip(boosters[q].predict(X_pred), 0.0, None)
+        preds[q] = np.clip(boosters[q].predict(X_pred, **threads), 0.0, None)
 
     # Monotonicity: P10 <= P50 <= P90
     p10 = preds[0.10]

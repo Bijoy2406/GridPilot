@@ -15,6 +15,7 @@ import argparse
 import datetime
 import json
 import logging
+import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -243,10 +244,12 @@ def predict(
     sub_df = sub_df.interpolate(method="time").ffill().bfill()
 
     X_pred = sub_df[FEATURE_COLS]
+    n_threads = os.environ.get("EB_LGBM_THREADS")  # containers; unset = LightGBM default
+    threads = {"num_threads": int(n_threads)} if n_threads else {}
 
     preds = {}
     for q in [0.10, 0.50, 0.90]:
-        raw_pred = np.clip(boosters[q].predict(X_pred), 0.0, None)
+        raw_pred = np.clip(boosters[q].predict(X_pred, **threads), 0.0, None)
         # Night zeroing where GHI is zero
         raw_pred[X_pred["ghi_w_per_m2"] == 0.0] = 0.0
         preds[q] = raw_pred

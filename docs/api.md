@@ -449,8 +449,20 @@ Error bodies never contain a stack trace or a secret. Details of an internal err
     solve at a time.
   - LLM calls run outside that lock.
 - **CORS:** `GET` and `POST` from the allowed origins only, without credentials.
-- **Rate-limit key:** the client IP as the server sees it. Behind a reverse proxy, start uvicorn with
-  `--proxy-headers --forwarded-allow-ips=<proxy>`.
+- **Rate-limit key:** the client IP as the server sees it (`deps.client_key`): IPv4 as is, IPv4-mapped IPv6 as
+  its IPv4, other IPv6 grouped by /64, anything else `"unknown"`.
+- **Proxy trust:** the container runs `python -m energy_brain.api serve`, which refuses to start unless
+  `EB_TRUSTED_PROXY` is set:
+  - `gateway` (VPS): trust `X-Forwarded-For` only from the container's default gateway, the docker-proxy peer
+    that carries nginx's connections. nginx must overwrite the header with the real client address and set
+    `X-Forwarded-Proto` itself, because uvicorn also takes the scheme from the trusted peer. A container on
+    several networks uses the gateway of its default route.
+  - `none`: ignore forwarding headers; the TCP peer is the client.
+  - `*` (Hugging Face only): trust everyone. uvicorn then uses the leftmost `X-Forwarded-For` entry, which a
+    client can forge, so per-client limits there are best effort; the global limits still hold.
+  - A comma-separated list of proxy IP addresses or networks (IPv4 /8 or narrower, IPv6 /32 or narrower).
+  Local `uvicorn energy_brain.api.app:app` runs (development) keep uvicorn's default of trusting only
+  `127.0.0.1`.
 
 ## Keeping the contract current
 
