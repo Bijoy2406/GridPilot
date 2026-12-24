@@ -12,15 +12,18 @@ Nothing new is computed here. :class:`GridPilotMCP` turns ``(date, weight)`` int
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any
 
 import anyio
 from mcp import types
 from mcp.server.lowlevel import Server
+from mcp.shared.exceptions import MCPError
 
 from energy_brain import __version__
 from energy_brain.api.models import FIRST_PLAN_DAY, last_plan_day
@@ -71,6 +74,14 @@ class ToolInputError(ValueError):
     """A client called a tool, resource or prompt with a bad name or bad arguments."""
 
 
+class ToolRefused(Exception):
+    """A limit stopped the call. ``body`` is returned to the client as the tool error."""
+
+    def __init__(self, **body: Any) -> None:
+        super().__init__(body)
+        self.body = body
+
+
 def _day_schema(parameters: dict[str, Any]) -> dict[str, Any]:
     """An Explainer tool's declared parameters plus ``date`` (required) and ``weight`` (default 0.5)."""
     params = copy.deepcopy(parameters)
@@ -116,8 +127,13 @@ class GridPilotMCP:
     def tools(self) -> list[types.Tool]:
         return list(self._tools)
 
-    def call(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
-        """Run tool ``name``; raises :class:`ToolInputError` for a bad name or bad arguments."""
+    def call(
+        self, name: str, arguments: dict[str, Any] | None, on_miss: Callable[[], None] | None = None
+    ) -> dict[str, Any]:
+        """Run tool ``name``; raises :class:`ToolInputError` for a bad name or bad arguments.
+
+        ``on_miss`` is passed to :meth:`PlanService.get_plan` (the HTTP transport's solve limit).
+        """
         args = dict(arguments or {})
         if name == "list_days":
             if args:
@@ -135,7 +151,7 @@ class GridPilotMCP:
             clean = validate_arguments(name, args)
         except ToolArgumentError as exc:
             raise ToolInputError(str(exc)) from None
-        entry, _ = self.service.get_plan(day, weight)
+        entry, _ = self.service.get_plan(day, weight, on_miss)
         try:
             return _json(ExplainerTools(entry.context).call(name, clean))
         except ToolArgumentError as exc:
@@ -266,17 +282,39 @@ def _text_result(text: str, *, error: bool, structured: dict[str, Any] | None = 
     )
 
 
-def build_server(app: GridPilotMCP) -> Server:
-    """The MCP protocol layer (list/call tools, resources, prompts) over ``app``."""
+@contextlib.contextmanager
+def _protocol_errors(what: str):
+    """Answer with a short protocol error: the library would log a traceback holding the client's text."""
+    try:
+        yield
+    except ToolInputError as exc:
+        raise MCPError(types.INVALID_PARAMS, str(exc)[:300]) from None
+    except Exception:
+        logger.exception("%s failed", what)
+        raise MCPError(types.INTERNAL_ERROR, "internal error; see the server log") from None
+
+
+def build_server(
+    app: GridPilotMCP, run_tool: Callable[[Any, str, dict | None], Awaitable[dict]] | None = None
+) -> Server:
+    """The MCP protocol layer (list/call tools, resources, prompts) over ``app``.
+
+    ``run_tool(http_request, name, arguments)`` replaces the plain tool call (the HTTP transport's limits).
+    """
 
     async def list_tools(ctx, params) -> types.ListToolsResult:
         return types.ListToolsResult(tools=app.tools())
 
     async def call_tool(ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
         try:
-            result = await anyio.to_thread.run_sync(app.call, params.name, params.arguments)
+            if run_tool is None:
+                result = await anyio.to_thread.run_sync(app.call, params.name, params.arguments)
+            else:
+                result = await run_tool(ctx.request, params.name, params.arguments)
         except ToolInputError as exc:
             return _text_result(str(exc), error=True)
+        except ToolRefused as exc:
+            return _text_result(json.dumps(exc.body), error=True)
         except Exception:
             logger.exception("tool %s failed", params.name)
             return _text_result(f"{params.name}: internal error; see the server log", error=True)
@@ -287,7 +325,8 @@ def build_server(app: GridPilotMCP) -> Server:
 
     async def read_resource(ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
         uri = str(params.uri)
-        text, mime = await anyio.to_thread.run_sync(app.read_resource, uri)
+        with _protocol_errors("resource"):
+            text, mime = await anyio.to_thread.run_sync(app.read_resource, uri)
         content = types.TextResourceContents(uri=uri, mime_type=mime, text=text)
         return types.ReadResourceResult(contents=[content])
 
@@ -295,7 +334,8 @@ def build_server(app: GridPilotMCP) -> Server:
         return types.ListPromptsResult(prompts=app.prompts())
 
     async def get_prompt(ctx, params: types.GetPromptRequestParams) -> types.GetPromptResult:
-        text = app.prompt(params.name, params.arguments)
+        with _protocol_errors("prompt"):
+            text = app.prompt(params.name, params.arguments)
         message = types.PromptMessage(role="user", content=types.TextContent(type="text", text=text))
         return types.GetPromptResult(description=app.PROMPTS[params.name][0], messages=[message])
 

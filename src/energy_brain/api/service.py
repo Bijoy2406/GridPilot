@@ -122,35 +122,84 @@ class RateLimited(Exception):
 
 
 class RateLimiter:
-    """Sliding one-minute window: at most ``per_key`` requests per client and ``total`` overall."""
+    """Sliding window: at most ``per_key`` requests per client and ``total`` overall in ``window_s`` seconds.
+
+    State is bounded and stays consistent:
+
+    * ``_all`` holds ``(timestamp, key)`` for every **accepted** hit, in time order (one monotonic clock,
+      appended under the lock). Rejected hits are never recorded, so they create no state.
+    * ``_by_key`` holds each client's accepted timestamps, in the same order. Clients move to the end on every
+      accepted hit, so they are ordered by their newest timestamp, oldest first.
+    * Expiry runs only on ``_all``: each expired ``(t, key)`` is also removed from the front of that client's
+      queue (it is always that client's oldest event), and a client disappears only when its queue is empty.
+      Every event is added and removed once, so expiry is amortised O(1) per hit; no scan over clients.
+    * At most ``max_keys`` clients (default ``total``) are tracked. A new client is refused while the table is
+      full; active clients are never evicted, so nobody can reset a quota.
+
+    ``retry_after_s`` is the earliest time the same request would succeed if no other request arrived: the
+    client's oldest event, the oldest global event, or the newest event of the least recently active client
+    (for a full table), plus the window.
+    """
 
     def __init__(
-        self, per_key: int, total: int, window_s: float = 60.0, clock: Callable[[], float] = time.monotonic
+        self,
+        per_key: int,
+        total: int,
+        window_s: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+        max_keys: int | None = None,
     ) -> None:
+        # 0 was never usable (the old code raised IndexError on the first request), so it is refused here.
+        if per_key < 1 or total < 1 or window_s <= 0 or (max_keys is not None and max_keys < 1):
+            raise ValueError("per_key, total and max_keys must be >= 1 and window_s > 0")
         self.per_key, self.total, self.window_s, self.clock = per_key, total, window_s, clock
+        self.max_keys = total if max_keys is None else max_keys
         self._lock = threading.Lock()
-        self._by_key: dict[str, deque[float]] = {}
-        self._all: deque[float] = deque()
+        self._by_key: OrderedDict[str, deque[float]] = OrderedDict()
+        self._all: deque[tuple[float, str]] = deque()
 
-    def _trim(self, q: deque[float], now: float) -> None:
-        while q and q[0] <= now - self.window_s:
-            q.popleft()
+    @property
+    def active_keys(self) -> int:
+        """Clients with at least one accepted request in the window."""
+        with self._lock:
+            return len(self._by_key)
+
+    @property
+    def events_in_window(self) -> int:
+        """Accepted requests in the window (all clients)."""
+        with self._lock:
+            return len(self._all)
+
+    def _expire(self, now: float) -> None:
+        """Drop events with ``t <= now - window_s`` from both views (caller holds the lock)."""
+        cutoff = now - self.window_s
+        while self._all and self._all[0][0] <= cutoff:
+            _, key = self._all.popleft()
+            q = self._by_key[key]
+            q.popleft()  # the global front event of `key` is always its oldest event
+            if not q:
+                del self._by_key[key]
 
     def hit(self, key: str) -> None:
         """Record one request for ``key`` or raise :class:`RateLimited` (nothing recorded then)."""
         with self._lock:
             now = self.clock()
-            mine = self._by_key.setdefault(key, deque())
-            self._trim(mine, now)
-            self._trim(self._all, now)
-            if len(mine) >= self.per_key:
+            if self._all and now < self._all[-1][0]:
+                now = self._all[-1][0]  # a clock that steps back must not break the time order of the queues
+            self._expire(now)
+            mine = self._by_key.get(key)
+            if mine is not None and len(mine) >= self.per_key:
                 raise RateLimited(max(0.0, mine[0] + self.window_s - now), "client")
             if len(self._all) >= self.total:
-                raise RateLimited(max(0.0, self._all[0] + self.window_s - now), "total")
+                raise RateLimited(max(0.0, self._all[0][0] + self.window_s - now), "total")
+            if mine is None and len(self._by_key) >= self.max_keys:
+                least_recent = next(iter(self._by_key.values()))
+                raise RateLimited(max(0.0, least_recent[-1] + self.window_s - now), "total")
+            if mine is None:
+                mine = self._by_key[key] = deque()
             mine.append(now)
-            self._all.append(now)
-            for k in [k for k, q in self._by_key.items() if not q]:  # forget idle clients
-                del self._by_key[k]
+            self._all.append((now, key))
+            self._by_key.move_to_end(key)
 
 
 @dataclass(frozen=True)
@@ -295,8 +344,14 @@ class PlanService:
     def start_of(day: date) -> datetime:
         return datetime(day.year, day.month, day.day, tzinfo=site_tz())
 
-    def get_plan(self, day: date, w: float) -> tuple[CachedPlan, bool]:
-        """``(plan, cached)`` for ``day`` at ``w`` (rounded to 0.01); solves on a miss (single-flight)."""
+    def get_plan(
+        self, day: date, w: float, on_miss: Callable[[], None] | None = None
+    ) -> tuple[CachedPlan, bool]:
+        """``(plan, cached)`` for ``day`` at ``w`` (rounded to 0.01); solves on a miss (single-flight).
+
+        ``on_miss`` runs only for the caller that is about to solve, never for a cache hit or a caller
+        waiting on that solve. If it raises, nothing is solved and nothing is left in flight.
+        """
         key = (day, weight_key(w))
         with self._cache_lock:
             entry = self._cache.get(key)
@@ -307,6 +362,8 @@ class PlanService:
             fut = self._inflight.get(key)
             owner = fut is None
             if owner:
+                if on_miss is not None:
+                    on_miss()  # under the lock: no second request can slip past the same check
                 fut = Future()
                 self._inflight[key] = fut
                 self.misses += 1

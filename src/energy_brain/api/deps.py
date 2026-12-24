@@ -5,6 +5,7 @@ Tests and later issues override these with ``app.dependency_overrides`` (e.g. a 
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
@@ -34,9 +35,25 @@ ExplainerDep = Annotated[ExplainerAgent, Depends(get_explainer)]
 
 
 def client_key(request: Request) -> str:
-    """Rate-limit key: the client's IP as seen by the server (behind a proxy, configure uvicorn's
-    ``--proxy-headers`` / ``--forwarded-allow-ips``)."""
-    return request.client.host if request.client else "unknown"
+    """Rate-limit key: the client's IP as seen by the server. Behind a proxy, ``python -m energy_brain.api
+    serve`` decides whose ``X-Forwarded-For`` uvicorn trusts (``EB_TRUSTED_PROXY``, ``api/proxy_trust.py``).
+
+    IPv4 is used as is; an IPv4-mapped IPv6 address shares its IPv4 key; any other IPv6 address is grouped by
+    its /64, because one host usually controls a whole /64 and could otherwise rotate addresses to reset its
+    quota. Anything that is not a bare IP address (no client, a forged or test host name) is ``"unknown"``.
+    """
+    host = request.client.host if request.client else ""
+    if not isinstance(host, str):
+        return "unknown"
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return "unknown"
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.IPv6Network((int(addr) >> 64 << 64, 64)))
+    return str(addr)
 
 
 def api_error(status: int, code: str, message: str, retry_after_s: float | None = None) -> HTTPException:

@@ -26,7 +26,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY --chown=user:user pyproject.toml README.md ./
 COPY --chown=user:user src/ ./src/
-RUN pip install --no-cache-dir . && rm -rf build src/*.egg-info
+# The mcp extra is for the compose service `mcp` (same image, another command).
+RUN pip install --no-cache-dir ".[mcp]" && rm -rf build src/*.egg-info
 
 # PYTHONPATH deliberately uses /app/src: existing modules resolve config/data/models
 # relative to their source tree. A site-packages import would look in the wrong root.
@@ -64,4 +65,7 @@ RUN set -eu; \
     fi
 
 EXPOSE 7860
-CMD ["sh", "-c", "exec uvicorn energy_brain.api.app:app --host 0.0.0.0 --port ${PORT:-7860} --proxy-headers --forwarded-allow-ips='*'"]
+# Exec form, so uvicorn receives SIGTERM directly. `serve` reads PORT (default 7860) and refuses to start
+# unless EB_TRUSTED_PROXY is set: deploy/vps/docker-compose.yml uses `gateway`; a Hugging Face Space sets `*`
+# as a Space variable (docs/deploy.md). There is deliberately no default here.
+CMD ["python", "-m", "energy_brain.api", "serve"]

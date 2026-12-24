@@ -202,7 +202,7 @@ def test_valid_arguments_still_reach_the_planner(dirs, monkeypatch):
     real = service.get_plan
     monkeypatch.setattr(service, "get_plan", lambda *a: calls.append(a) or real(*a))
     GridPilotMCP(service).call("find_slots", {"date": DEMO_DAY, "condition": "outage"})
-    assert calls == [(date.fromisoformat(DEMO_DAY), WEIGHT)]
+    assert calls == [(date.fromisoformat(DEMO_DAY), WEIGHT, None)]
 
 
 def test_time_values_are_still_checked_by_the_explainer_after_planning(dirs, monkeypatch):

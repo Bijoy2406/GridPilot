@@ -1,7 +1,11 @@
 """API utilities (#21).
 
+    python -m energy_brain.api serve [--host 0.0.0.0] [--port $PORT or 7860]
     python -m energy_brain.api export-openapi [--out docs/openapi.json] [--check]
     python -m energy_brain.api record-demo-answers [--pause 20] [--passes 3] [--out FILE]
+
+``serve`` runs the app with uvicorn and refuses to start unless ``EB_TRUSTED_PROXY`` says whose
+``X-Forwarded-For`` to trust (``gateway``, ``none``, ``*`` or a list; see ``api/proxy_trust.py``).
 
 ``export-openapi`` writes the OpenAPI schema of the app (the frontend contract); ``--check`` exits 1 if the
 file is stale. ``record-demo-answers`` asks the five answerable demo questions of
@@ -15,11 +19,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
+from energy_brain.api.proxy_trust import ENV_VAR, ROUTE_FILE, resolve_trusted_proxies
 from energy_brain.api.settings import ROOT_DIR
 
 DEFAULT_OPENAPI = ROOT_DIR / "docs" / "openapi.json"
@@ -120,9 +126,48 @@ def record_demo_answers(out: Path, pause: float, passes: int) -> int:
     return 0
 
 
+APP = "energy_brain.api.app:app"
+
+
+def run_uvicorn(**kwargs) -> None:
+    import uvicorn
+
+    uvicorn.run(**kwargs)
+
+
+def _port(port: int | None) -> int:
+    raw = (os.environ.get("PORT") or "7860") if port is None else str(port)
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"PORT={raw!r} is not a port number") from None
+    if not 1 <= value <= 65535:
+        raise ValueError(f"PORT={raw!r} is outside 1-65535")
+    return value
+
+
+def serve(host: str, port: int | None) -> int:
+    """Start uvicorn with explicit proxy trust; exit 2 without starting on a missing or bad setting."""
+    try:
+        trusted = resolve_trusted_proxies(os.environ.get(ENV_VAR), ROUTE_FILE)
+        port = _port(port)
+    except ValueError as exc:
+        print(f"refusing to start: {exc}", file=sys.stderr)
+        return 2
+    # stderr, not logging.basicConfig: configuring the root logger would change every library's log output.
+    print(f"trusted proxy: {trusted or 'none (forwarding headers ignored)'}", file=sys.stderr, flush=True)
+    # uvicorn's own default would read FORWARDED_ALLOW_IPS or trust 127.0.0.1, so both values are explicit.
+    run_uvicorn(app=APP, host=host, port=port, proxy_headers=trusted is not None,
+                forwarded_allow_ips=trusted or "127.0.0.1")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m energy_brain.api", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sv = sub.add_parser("serve", help=f"run the API with uvicorn (needs {ENV_VAR})")
+    sv.add_argument("--host", default="0.0.0.0")
+    sv.add_argument("--port", type=int, default=None, help="default: $PORT or 7860")
     ex = sub.add_parser("export-openapi", help="write docs/openapi.json")
     ex.add_argument("--out", type=Path, default=DEFAULT_OPENAPI)
     ex.add_argument("--check", action="store_true", help="exit 1 if the file is stale")
@@ -131,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
     rec.add_argument("--pause", type=float, default=20.0, help="seconds between questions")
     rec.add_argument("--passes", type=int, default=3, help="passes over the questions not yet recorded")
     args = ap.parse_args(argv)
+    if args.cmd == "serve":
+        return serve(args.host, args.port)
     if args.cmd == "export-openapi":
         return export_openapi(args.out, args.check)
     return record_demo_answers(args.out, args.pause, args.passes)

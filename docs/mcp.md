@@ -1,4 +1,4 @@
-# MCP server (read-only, stdio)
+# MCP server (read-only)
 
 GridPilot AI ships a small [Model Context Protocol](https://modelcontextprotocol.io) server so an MCP client
 (Claude Desktop, Claude Code, the MCP Inspector, ...) can ask about the day-ahead plans. It reuses the web API's
@@ -8,8 +8,8 @@ new.
 - **Read only.** No tool changes a plan, runs a what-if (cloud event, overrides) or writes anything.
 - **No LLM and no key.** The server never calls Groq; `LLM_API_KEY` is not needed. The client's own model
   does the explaining.
-- **Local only.** Transport is stdio: the client starts the server as a child process. There is no network
-  endpoint and so no login.
+- **Two transports.** stdio (default): the client starts the server as a child process. HTTP: the hosted
+  endpoint at `https://gridpilot.xven.app/mcp` (see "Hosted endpoint" below).
 
 ## Install and run
 
@@ -50,6 +50,31 @@ extra.
 ```bash
 npx @modelcontextprotocol/inspector python -m energy_brain.mcp_server
 ```
+
+## Hosted endpoint
+
+Once deployed (`deploy/vps/README.md`, section 7), nothing needs installing:
+
+```bash
+claude mcp add --transport http --scope user gridpilot-live https://gridpilot.xven.app/mcp
+```
+
+Same tools, resources and prompts as over stdio. Access is open unless the operator sets `EB_MCP_TOKEN`; then add
+`--header "Authorization: Bearer <token>"`.
+
+| Limit (per minute) | Per visitor | Everyone | Over the limit |
+| --- | --- | --- | --- |
+| Requests | 30 | 600 | HTTP 429 with `Retry-After` |
+| Plans that have to be solved (not cached) | 6 | 60 | tool error `{"error": "rate_limited", "scope", "retry_after_s"}` |
+
+At most 8 tool calls run at once; more get `{"error": "busy"}`. Only `POST /mcp` is served (no SSE stream or
+session), bodies are limited to 64 KiB, and browser requests (any `Origin` header) are refused. The server logs
+visitor address, tool name, cached or not, and duration. Those lines never hold arguments; warnings may name
+the planning day.
+
+To run it yourself: `python -m energy_brain.mcp_server --transport http` listens on `127.0.0.1:7861`.
+`EB_MCP_ALLOWED_HOSTS` adds host names (loopback is always allowed), `EB_MCP_TOKEN` requires a token, and
+`EB_TRUSTED_PROXY` names the reverse proxy whose `X-Forwarded-For` to believe (unset: none).
 
 ## Tools
 
@@ -92,4 +117,5 @@ client which tools to call and to quote only numbers the tools return, as the in
 `tests/test_mcp_server.py` checks that every tool schema matches `TOOL_DECLARATIONS`, that every tool result
 equals `ExplainerTools` on the same cached plan, the error messages, the resources and prompts over the
 protocol, that solving a plan writes nothing to stdout, and that the stdio server starts and answers with no
-LLM key in the environment.
+LLM key in the environment. `tests/test_mcp_http.py` covers the HTTP transport over a real server: the official
+client, host and origin checks, the limits (also with parallel requests), the token and the access log.
