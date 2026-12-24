@@ -115,15 +115,56 @@ says so in every response. `/explain` needs `LLM_API_KEY` in `.env` (Groq).
 
 ## Use GridPilot from an MCP client
 
-A read-only MCP server (stdio) exposes the Explainer's tools for any day and weight, plus the data caveats,
-site config and backtest summary. It needs no LLM key:
+A read-only MCP server exposes the Explainer's tools for any day and weight, plus the data caveats, site
+config and backtest summary. All data is synthetic or simulated.
+
+### Add the hosted server to your agent
+
+Nothing to install and no key: point your client at `https://gridpilot.xven.app/mcp` (Streamable HTTP).
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http --scope user gridpilot https://gridpilot.xven.app/mcp
+```
+
+**Codex CLI**
+
+```bash
+codex mcp add gridpilot --url https://gridpilot.xven.app/mcp
+```
+
+**Gemini CLI**
+
+```bash
+gemini mcp add --transport http gridpilot https://gridpilot.xven.app/mcp
+```
+
+**Cursor** (`~/.cursor/mcp.json`)
+
+```json
+{ "mcpServers": { "gridpilot": { "url": "https://gridpilot.xven.app/mcp" } } }
+```
+
+**VS Code** (`.vscode/mcp.json`)
+
+```json
+{ "servers": { "gridpilot": { "type": "http", "url": "https://gridpilot.xven.app/mcp" } } }
+```
+
+**Claude Desktop / claude.ai:** Settings → Connectors → Add custom connector, then paste the URL.
+
+Then ask your agent, for example, "List the GridPilot days and explain the plan for one of them".
+The server is rate limited per visitor (30 requests and 6 newly solved plans a minute).
+
+### Run it locally (stdio)
 
 ```bash
 pip install -e ".[mcp]"
-claude mcp add gridpilot -- python -m energy_brain.mcp_server
+claude mcp add gridpilot-local -- python -m energy_brain.mcp_server
 ```
 
-Tools, resources, prompts and client setup are in [docs/mcp.md](docs/mcp.md).
+Tools, resources, prompts and limits are in [docs/mcp.md](docs/mcp.md).
 
 ## Run the dashboard
 
